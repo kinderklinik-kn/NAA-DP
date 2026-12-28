@@ -358,6 +358,86 @@
         .then(res => onDataLoaded(res.data))
         .catch(() => logout());
     }
+
+    function getSelectedMonth() {
+      return document.getElementById('monthSelect').value || '2027-02';
+    }
+
+    function populateMonths() {
+      const sel = document.getElementById('monthSelect');
+      const prev = sel.value;
+      const months = Array.from(new Set(APP_DATA.allShifts.map(s => s.isoDate.slice(0, 7)))).sort();
+      if (!months.length) months.push('2027-02');
+      sel.innerHTML = months.map(m => `<option value="${m}">${m}</option>`).join('');
+      sel.value = months.includes(prev) ? prev : (months.includes('2027-02') ? '2027-02' : months[0]);
+    }
+
+    function isUserOnVacation(user, isoDate) {
+      if (!user) return false;
+      return APP_DATA.vacations.some(v => v.name === user && isoDate >= v.fromIso && isoDate <= v.toIso);
+    }
+
+    function renderAll() {
+      populateMonths();
+      renderCalendar();
+      renderOpenList();
+      renderMine();
+      renderVacs();
+    }
+
+    function renderCalendar() {
+      const grid = document.getElementById('calGrid');
+      const month = getSelectedMonth(); // YYYY-MM
+      const user = document.getElementById('userSelect').value;
+      const [yStr, mStr] = month.split('-');
+      const year = Number(yStr), monthIdx = Number(mStr) - 1;
+
+      const firstDay = new Date(year, monthIdx, 1);
+      const lastDay = new Date(year, monthIdx + 1, 0);
+      const startOffset = (firstDay.getDay() + 6) % 7; // Mo=0 .. So=6
+
+      const byDate = {};
+      APP_DATA.allShifts
+        .filter(s => s.isoDate.startsWith(month + '-'))
+        .forEach(s => {
+          byDate[s.isoDate] = byDate[s.isoDate] || [];
+          byDate[s.isoDate].push(s);
+        });
+
+      const cells = [];
+      for (let i = 0; i < startOffset; i++) {
+        cells.push('<div class="day-cell empty-cell"></div>');
+      }
+
+      for (let day = 1; day <= lastDay.getDate(); day++) {
+        const iso = `${year}-${String(monthIdx + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const dObj = new Date(year, monthIdx, day);
+        const isWeekend = dObj.getDay() === 0 || dObj.getDay() === 6;
+        const onVac = isUserOnVacation(user, iso);
+        const shifts = byDate[iso] || [];
+
+        const slotsHtml = shifts.map(s => {
+          if (!s.assigned) {
+            return `<button class="slot-btn" title="${s.shiftType} FIX buchen" onclick="handleBook(${s.rowIndex}, this)">+ ${s.shiftType}</button>`;
+          }
+          const isMine = user && s.assigned === user;
+          return `<div class="slot-fix ${isMine ? 'mine' : ''}" title="${s.shiftType}: ${s.assigned}"><b>${s.shiftType}:</b> ${s.assigned}</div>`;
+        }).join('');
+
+        cells.push(`
+          <div class="day-cell ${isWeekend ? 'weekend' : ''} ${onVac ? 'is-vac' : ''}">
+            <div class="day-top">
+              <span>${day}.</span>
+              ${onVac ? '<span class="vac-tag">Urlaub</span>' : ''}
+            </div>
+            ${slotsHtml}
+          </div>
+        `);
+      }
+
+      grid.innerHTML = cells.join('');
+    }
+    
   </script>
 </body>
 </html>
