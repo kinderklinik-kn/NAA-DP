@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NAA Dienstplan – Team-Eingabe</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 14px; background: #f4f6f9; color: #1f2937; }
+    .container { max-width: 720px; margin: 0 auto; background: #fff; border-radius: 12px; padding: 18px; box-shadow: 0 2px 10px rgba(0,0,0,0.06); }
+    h1 { font-size: 20px; margin: 0 0 4px; color: #1F4E78; }
+    .sub { font-size: 13px; color: #6b7280; margin-bottom: 16px; }
+    label { font-size: 13px; font-weight: 600; display: block; margin-bottom: 6px; }
+    select, input[type="date"], input[type="text"], input[type="password"] {
+      width: 100%; box-sizing: border-box; padding: 11px; border: 1px solid #d1d5db;
+      border-radius: 8px; font-size: 15px; margin-bottom: 12px; background: #fff;
+    }
+    .tabs { display: flex; gap: 6px; margin-bottom: 14px; border-bottom: 1px solid #e5e7eb; padding-bottom: 10px; }
+    .tab-btn {
+      flex: 1; padding: 10px 6px; border: none; border-radius: 8px; background: #eef2f7;
+      color: #1F4E78; font-weight: 600; font-size: 13px; cursor: pointer;
+    }
+    .tab-btn.active { background: #1F4E78; color: #fff; }
+    .section { display: none; }
+    .section.active { display: block; }
+    .card {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      border: 1px solid #e5e7eb; border-radius: 8px; padding: 11px 12px; margin-bottom: 8px; background: #fafafa;
+    }
+    .card-info { font-size: 14px; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 700; margin-left: 6px; background: #D9E1F2; color: #1F4E78; }
+    .btn {
+      padding: 9px 14px; border: none; border-radius: 8px; font-weight: 600; font-size: 13px;
+      cursor: pointer; background: #1F4E78; color: #fff; white-space: nowrap;
+    }
+    .btn-secondary { background: #eef2f7; color: #1F4E78; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .msg { padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-bottom: 14px; display: none; }
+    .msg.ok { display: block; background: #E2EFDA; color: #375623; border: 1px solid #c6e0b4; }
+    .msg.err { display: block; background: #F8CBAD; color: #9C0006; border: 1px solid #f4b084; }
+    .empty { font-size: 13px; color: #6b7280; padding: 12px 0; }
+    .row2 { display: flex; gap: 10px; }
+    .row2 > div { flex: 1; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="topbar">
+      <h1>NAA Dienstplan</h1>
+      <button id="logoutBtn" class="btn btn-secondary" style="display:none; padding:6px 10px; font-size:12px;" onclick="logout()">Abmelden</button>
+    </div>
+    <div class="sub">Buchungen sind direkt <b>FIX</b>. Urlaub &amp; Ruhezeit (Nacht → Früh) werden automatisch geprüft.</div>
+
+    <div id="messageBox" class="msg"></div>
+
+    <!-- PIN-Login -->
+    <div id="loginBox">
+      <label for="pinInput">Team-PIN</label>
+      <input type="password" id="pinInput" placeholder="PIN eingeben" inputmode="numeric">
+      <button class="btn" style="width:100%;" onclick="login()">Anmelden</button>
+    </div>
+
+    <!-- Haupt-App -->
+    <div id="appBox" style="display:none;">
+      <label for="userSelect">Ich bin:</label>
+      <select id="userSelect" onchange="saveSelectedUser(); renderAll();">
+        <option value="">– Bitte Namen wählen –</option>
+      </select>
+
+      <div class="tabs">
+        <button class="tab-btn active" onclick="switchTab('open', this)">Freie Dienste</button>
+        <button class="tab-btn" onclick="switchTab('mine', this)">Meine Dienste</button>
+        <button class="tab-btn" onclick="switchTab('vac', this)">Urlaub</button>
+      </div>
+
+      <div id="tab-open" class="section active">
+        <label for="shiftFilter">Nach Diensttyp filtern:</label>
+        <select id="shiftFilter" onchange="renderOpen()">
+          <option value="">Alle Dienste anzeigen</option>
+          <option value="Früh">Früh</option>
+          <option value="Spät">Spät</option>
+          <option value="Spät S1">Spät S1</option>
+          <option value="Nacht">Nacht</option>
+        </select>
+        <div id="openList"><div class="empty">Lade offene Dienste …</div></div>
+      </div>
+
+      <div id="tab-mine" class="section">
+        <div id="mineList"><div class="empty">Bitte oben zuerst deinen Namen auswählen.</div></div>
+      </div>
+
+      <div id="tab-vac" class="section">
+        <div class="row2">
+          <div>
+            <label for="vacFrom">Von</label>
+            <input type="date" id="vacFrom">
+          </div>
+          <div>
+            <label for="vacTo">Bis</label>
+            <input type="date" id="vacTo">
+          </div>
+        </div>
+        <label for="vacNote">Notiz (optional)</label>
+        <input type="text" id="vacNote" placeholder="z. B. Winterurlaub">
+        <button class="btn" style="width:100%;" onclick="submitVacation()">Urlaub speichern</button>
+        <hr style="border:none;border-top:1px solid #e5e7eb;margin:18px 0 12px;">
+        <label>Eingetragene Urlaube</label>
+        <div id="vacList"><div class="empty">–</div></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // HIER eure Apps-Script /exec-URL eintragen:
+    const API_URL = 'https://script.google.com/macros/s/AKfycby_X7AlENnCPUdbrJ3BY__3cpVSjBxEldDHYMVbx4zwKutEApPDNdvtbHf7Kjk5Hd4w/exec';
+
+    let APP_DATA = { staff: [], openShifts: [], allShifts: [], vacations: [] };
+    let CURRENT_PIN = localStorage.getItem('naa_pin') || '';
+
+    function showMsg(text, isError) {
+      const box = document.getElementById('messageBox');
+      box.textContent = text;
+      box.className = 'msg ' + (isError ? 'err' : 'ok');
+    }
+
+    function clearMsg() {
+      const box = document.getElementById('messageBox');
+      box.className = 'msg';
+      box.textContent = '';
+    }
+
+    async function callApi(payload) {
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(Object.assign({}, payload, { pin: CURRENT_PIN }))
+      });
+      const json = await res.json();
+      if (!json.ok) throw new Error(json.error || 'Unbekannter Fehler.');
+      return json;
+    }
+
+    async function login() {
+      const pin = document.getElementById('pinInput').value.trim();
+      if (!pin) return showMsg('Bitte Team-PIN eingeben.', true);
+      CURRENT_PIN = pin;
+      clearMsg();
+      try {
+        const res = await callApi({ action: 'init' });
+        localStorage.setItem('naa_pin', pin);
+        onDataLoaded(res.data);
+      } catch (err) {
+        CURRENT_PIN = '';
+        localStorage.removeItem('naa_pin');
+        showMsg(err.message, true);
+      }
+    }
+
+    function logout() {
+      CURRENT_PIN = '';
+      localStorage.removeItem('naa_pin');
+      document.getElementById('appBox').style.display = 'none';
+      document.getElementById('logoutBtn').style.display = 'none';
+      document.getElementById('loginBox').style.display = 'block';
+      document.getElementById('pinInput').value = '';
+      clearMsg();
+    }
+
+    function saveSelectedUser() {
+      localStorage.setItem('naa_user', document.getElementById('userSelect').value);
+    }
+
+    function onDataLoaded(data) {
+      APP_DATA = data;
+      document.getElementById('loginBox').style.display = 'none';
+      document.getElementById('appBox').style.display = 'block';
+      document.getElementById('logoutBtn').style.display = 'inline-block';
+
+      const sel = document.getElementById('userSelect');
+      const saved = sel.value || localStorage.getItem('naa_user') || '';
+      sel.innerHTML = '<option value="">– Bitte Namen wählen –</option>';
+      data.staff.forEach(name => {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        if (name === saved) opt.selected = true;
+        sel.appendChild(opt);
+      });
+      renderAll();
+    }
+
+    function switchTab(id, btn) {
+      document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('tab-' + id).classList.add('active');
+      btn.classList.add('active');
+    }
+
+    function renderAll() {
+      renderOpen();
+      renderMine();
+      renderVacs();
+    }
+
+    function renderOpen() {
+      const container = document.getElementById('openList');
+      const filter = document.getElementById('shiftFilter').value;
+      const list = APP_DATA.openShifts.filter(s => !filter || s.shiftType === filter);
+      if (!list.length) {
+        container.innerHTML = '<div class="empty">Aktuell keine offenen Dienste in dieser Auswahl.</div>';
+        return;
+      }
+      container.innerHTML = list.map(s => `
+        <div class="card">
+          <div class="card-info">
+            <strong>${s.weekday}, ${s.deDate}</strong>
+            <span class="badge">${s.shiftType}</span>
+          </div>
+          <button class="btn" onclick="handleBook(${s.rowIndex}, this)">FIX buchen</button>
+        </div>
+      `).join('');
+    }
+
+    function renderMine() {
+      const user = document.getElementById('userSelect').value;
+      const container = document.getElementById('mineList');
+      if (!user) {
+        container.innerHTML = '<div class="empty">Bitte oben zuerst deinen Namen auswählen.</div>';
+        return;
+      }
+      const list = APP_DATA.allShifts.filter(s => s.assigned === user);
+      if (!list.length) {
+        container.innerHTML = '<div class="empty">Du hast noch keine Dienste gebucht.</div>';
+        return;
+      }
+      container.innerHTML = list.map(s => `
+        <div class="card">
+          <div class="card-info">
+            <strong>${s.weekday}, ${s.deDate}</strong>
+            <span class="badge">${s.shiftType}</span>
+          </div>
+          <span style="font-size:12px;font-weight:700;color:#375623;">FIX</span>
+        </div>
+      `).join('');
+    }
+
+    function renderVacs() {
+      const user = document.getElementById('userSelect').value;
+      const container = document.getElementById('vacList');
+      const list = user ? APP_DATA.vacations.filter(v => v.name === user) : APP_DATA.vacations;
+      if (!list.length) {
+        container.innerHTML = '<div class="empty">Noch keine Urlaube eingetragen.</div>';
+        return;
+      }
+      container.innerHTML = list.map(v => `
+        <div class="card">
+          <div class="card-info">
+            <strong>${v.name}</strong>: ${v.fromDe} – ${v.toDe}
+            ${v.note ? `<span style="color:#6b7280;font-size:12px;"> (${v.note})</span>` : ''}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function handleBook(rowIndex, btn) {
+      const user = document.getElementById('userSelect').value;
+      if (!user) return showMsg('Bitte oben zuerst deinen Namen auswählen.', true);
+      btn.disabled = true;
+      btn.textContent = 'Prüfe …';
+      clearMsg();
+      try {
+        const res = await callApi({ action: 'book', rowIndex: rowIndex, employeeName: user });
+        showMsg(res.message, false);
+        onDataLoaded(res.data);
+      } catch (err) {
+        showMsg(err.message, true);
+        btn.disabled = false;
+        btn.textContent = 'FIX buchen';
+      }
+    }
+
+    async function submitVacation() {
+      const user = document.getElementById('userSelect').value;
+      const fromIso = document.getElementById('vacFrom').value;
+      const toIso = document.getElementById('vacTo').value;
+      const note = document.getElementById('vacNote').value.trim();
+      clearMsg();
+      try {
+        const res = await callApi({ action: 'vacation', employeeName: user, fromIso: fromIso, toIso: toIso, note: note });
+        showMsg(res.message, false);
+        document.getElementById('vacFrom').value = '';
+        document.getElementById('vacTo').value = '';
+        document.getElementById('vacNote').value = '';
+        onDataLoaded(res.data);
+      } catch (err) {
+        showMsg(err.message, true);
+      }
+    }
+
+    // Automatischer Login, falls PIN im Browser gespeichert ist
+    if (CURRENT_PIN) {
+      callApi({ action: 'init' })
+        .then(res => onDataLoaded(res.data))
+        .catch(() => logout());
+    }
+  </script>
+</body>
+</html>
