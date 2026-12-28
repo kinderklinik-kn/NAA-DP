@@ -60,22 +60,47 @@
       <button class="btn" style="width:100%;" onclick="login()">Anmelden</button>
     </div>
 
-    <!-- Haupt-App -->
+   <!-- Haupt-App -->
     <div id="appBox" style="display:none;">
-      <label for="userSelect">Ich bin:</label>
-      <select id="userSelect" onchange="saveSelectedUser(); renderAll();">
-        <option value="">– Bitte Namen wählen –</option>
-      </select>
+      <div class="row2" style="align-items:end;">
+        <div>
+          <label for="userSelect">Ich bin:</label>
+          <select id="userSelect" onchange="saveSelectedUser(); renderAll();">
+            <option value="">– Bitte Namen wählen –</option>
+          </select>
+        </div>
+        <div>
+          <label for="monthSelect">Monat:</label>
+          <select id="monthSelect" onchange="renderAll()"></select>
+        </div>
+      </div>
 
       <div class="tabs">
-        <button class="tab-btn active" onclick="switchTab('open', this)">Freie Dienste</button>
+        <button class="tab-btn active" onclick="switchTab('cal', this)">Kalender</button>
+        <button class="tab-btn" onclick="switchTab('list', this)">Offene Liste</button>
         <button class="tab-btn" onclick="switchTab('mine', this)">Meine Dienste</button>
         <button class="tab-btn" onclick="switchTab('vac', this)">Urlaub</button>
       </div>
 
-      <div id="tab-open" class="section active">
+      <!-- Tab 1: Kalender -->
+      <div id="tab-cal" class="section active">
+        <div class="cal-legend">
+          <span><i class="dot open"></i> Offen (klickbar)</span>
+          <span><i class="dot fix"></i> FIX besetzt</span>
+          <span><i class="dot vac"></i> Dein Urlaub</span>
+        </div>
+        <div class="cal-wrap">
+          <div class="cal-grid cal-head">
+            <div>Mo</div><div>Di</div><div>Mi</div><div>Do</div><div>Fr</div><div>Sa</div><div>So</div>
+          </div>
+          <div id="calGrid" class="cal-grid"></div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Offene Liste (Fallback/Filter) -->
+      <div id="tab-list" class="section">
         <label for="shiftFilter">Nach Diensttyp filtern:</label>
-        <select id="shiftFilter" onchange="renderOpen()">
+        <select id="shiftFilter" onchange="renderOpenList()">
           <option value="">Alle Dienste anzeigen</option>
           <option value="Früh">Früh</option>
           <option value="Spät">Spät</option>
@@ -85,10 +110,12 @@
         <div id="openList"><div class="empty">Lade offene Dienste …</div></div>
       </div>
 
+      <!-- Tab 3: Meine Dienste -->
       <div id="tab-mine" class="section">
         <div id="mineList"><div class="empty">Bitte oben zuerst deinen Namen auswählen.</div></div>
       </div>
 
+      <!-- Tab 4: Urlaub -->
       <div id="tab-vac" class="section">
         <div class="row2">
           <div>
@@ -108,7 +135,6 @@
         <div id="vacList"><div class="empty">–</div></div>
       </div>
     </div>
-  </div>
 
   <script>
     // HIER eure Apps-Script /exec-URL eintragen:
