@@ -43,11 +43,12 @@
     .topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
 
     /* Kalender */
-    .cal-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: #4b5563; margin-bottom: 10px; }
+    .cal-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: #4b5563; margin-bottom: 10px; align-items: center; }
     .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
     .dot.open { background: #dc2626; }
     .dot.fix { background: #16a34a; }
     .dot.vac { background: #d97706; }
+    .dot.lock { background: #6b7280; }
     .cal-wrap { overflow-x: auto; }
     .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(118px, 1fr)); gap: 6px; }
     .cal-head > div { text-align: center; font-weight: 700; font-size: 12px; color: #1F4E78; padding: 6px 0; background: #eef2f7; border-radius: 6px; }
@@ -88,18 +89,16 @@
       <h1>NAA Dienstplan</h1>
       <button id="logoutBtn" class="btn btn-secondary" style="display:none; padding:6px 10px; font-size:12px;" onclick="logout()">Abmelden</button>
     </div>
-    <div class="sub">Buchungen sind direkt <b>FIX</b>. Urlaub &amp; Ruhezeit (Nacht → Früh) werden automatisch geprüft.</div>
+    <div class="sub">Buchungen sind direkt <b>FIX</b>. Urlaub, Ruhezeit (Nacht → Früh) und Funktionen werden automatisch geprüft.</div>
 
     <div id="messageBox" class="msg"></div>
 
-    <!-- PIN-Login -->
     <div id="loginBox">
       <label for="pinInput">Team-PIN</label>
       <input type="password" id="pinInput" placeholder="PIN eingeben" inputmode="numeric">
       <button class="btn" style="width:100%;" onclick="login()">Anmelden</button>
     </div>
 
-    <!-- Haupt-App -->
     <div id="appBox" style="display:none;">
       <div class="row2" style="align-items:end;">
         <div>
@@ -121,13 +120,12 @@
         <button class="tab-btn" onclick="switchTab('vac', this)">Urlaub</button>
       </div>
 
-      <!-- Tab 1: Kalender -->
       <div id="tab-cal" class="section active">
         <div class="cal-legend">
           <span><i class="dot open"></i> Offen (klickbar)</span>
           <span><i class="dot fix"></i> FIX besetzt</span>
           <span><i class="dot vac"></i> Dein Urlaub</span>
-          <span><i class="dot lock"></i> Gesperrt</span>
+          <span><i class="dot lock"></i> Gesperrt / Funktion</span>
           <span id="monthDeadlineInfo" style="margin-left:auto;font-weight:600;color:#1F4E78;"></span>
         </div>
         <div class="cal-wrap">
@@ -138,12 +136,13 @@
         </div>
       </div>
 
-      <!-- Tab 2: Offene Liste -->
       <div id="tab-list" class="section">
         <label for="shiftFilter">Nach Diensttyp filtern:</label>
         <select id="shiftFilter" onchange="renderOpenList()">
           <option value="">Alle Dienste anzeigen</option>
           <option value="Früh">Früh</option>
+          <option value="Zwischendienst">Zwischendienst</option>
+          <option value="OP-Tag">OP-Tag</option>
           <option value="Spät">Spät</option>
           <option value="Spät S1">Spät S1</option>
           <option value="Nacht">Nacht</option>
@@ -151,12 +150,10 @@
         <div id="openList"><div class="empty">Lade offene Dienste …</div></div>
       </div>
 
-      <!-- Tab 3: Meine Dienste -->
       <div id="tab-mine" class="section">
         <div id="mineList"><div class="empty">Bitte oben zuerst deinen Namen auswählen.</div></div>
       </div>
 
-      <!-- Tab 4: Urlaub -->
       <div id="tab-vac" class="section">
         <div class="row2">
           <div>
@@ -182,7 +179,7 @@
     // HIER eure Apps-Script /exec-URL eintragen:
     const API_URL = 'https://script.google.com/macros/s/AKfycbxzv1TDXtZF1NLQCGIwzPAg-jdsE7dFDE8eyWkqP0CZ-eZw44wlq_f9f6fNGBwPj09kxw/exec';
 
-    let APP_DATA = { staff: [], openShifts: [], allShifts: [], vacations: [] };
+    let APP_DATA = { staff: [], staffMeta: [], openShifts: [], allShifts: [], vacations: [] };
     let CURRENT_PIN = localStorage.getItem('naa_pin') || '';
 
     function showMsg(text, isError) {
@@ -238,6 +235,18 @@
       localStorage.setItem('naa_user', document.getElementById('userSelect').value);
     }
 
+    function getUserFunc(userName) {
+      if (!userName || !Array.isArray(APP_DATA.staffMeta)) return '';
+      const found = APP_DATA.staffMeta.find(m => m.name === userName);
+      return found ? String(found.func || '').toUpperCase() : '';
+    }
+
+    function getRequiredFunctionClient(shiftType) {
+      if (shiftType === 'Spät' || shiftType === 'Zwischendienst') return 'SPÄT';
+      if (shiftType === 'OP-Tag') return 'OP';
+      return '';
+    }
+
     function onDataLoaded(data) {
       APP_DATA = data;
       document.getElementById('loginBox').style.display = 'none';
@@ -247,7 +256,7 @@
       const sel = document.getElementById('userSelect');
       const saved = sel.value || localStorage.getItem('naa_user') || '';
       sel.innerHTML = '<option value="">– Bitte Namen wählen –</option>';
-      data.staff.forEach(name => {
+      (data.staff || []).forEach(name => {
         const opt = document.createElement('option');
         opt.value = name;
         opt.textContent = name;
@@ -271,7 +280,7 @@
     function populateMonths() {
       const sel = document.getElementById('monthSelect');
       const prev = sel.value;
-      const months = Array.from(new Set(APP_DATA.allShifts.map(s => s.isoDate.slice(0, 7)))).sort();
+      const months = Array.from(new Set((APP_DATA.allShifts || []).map(s => s.isoDate.slice(0, 7)))).sort();
       if (!months.length) months.push('2027-02');
       sel.innerHTML = months.map(m => `<option value="${m}">${m}</option>`).join('');
       sel.value = months.includes(prev) ? prev : (months.includes('2027-02') ? '2027-02' : months[0]);
@@ -279,7 +288,7 @@
 
     function isUserOnVacation(user, isoDate) {
       if (!user) return false;
-      return APP_DATA.vacations.some(v => v.name === user && isoDate >= v.fromIso && isoDate <= v.toIso);
+      return (APP_DATA.vacations || []).some(v => v.name === user && isoDate >= v.fromIso && isoDate <= v.toIso);
     }
 
     function renderAll() {
@@ -294,21 +303,24 @@
       const grid = document.getElementById('calGrid');
       const month = getSelectedMonth();
       const user = document.getElementById('userSelect').value;
+      const userFunc = getUserFunc(user);
       const [yStr, mStr] = month.split('-');
       const year = Number(yStr);
       const monthIdx = Number(mStr) - 1;
 
       const firstDay = new Date(year, monthIdx, 1);
       const lastDay = new Date(year, monthIdx + 1, 0);
-      const startOffset = (firstDay.getDay() + 6) % 7; // Mo=0 .. So=6
+      const startOffset = (firstDay.getDay() + 6) % 7;
+
+      const monthShifts = (APP_DATA.allShifts || []).filter(s => s.isoDate.startsWith(month + '-'));
+      const dlEl = document.getElementById('monthDeadlineInfo');
+      if (dlEl) dlEl.textContent = (monthShifts[0] && monthShifts[0].deadlineDe) ? `Stichtag: ${monthShifts[0].deadlineDe}` : '';
 
       const byDate = {};
-      APP_DATA.allShifts
-        .filter(s => s.isoDate.startsWith(month + '-'))
-        .forEach(s => {
-          byDate[s.isoDate] = byDate[s.isoDate] || [];
-          byDate[s.isoDate].push(s);
-        });
+      monthShifts.forEach(s => {
+        byDate[s.isoDate] = byDate[s.isoDate] || [];
+        byDate[s.isoDate].push(s);
+      });
 
       const cells = [];
       for (let i = 0; i < startOffset; i++) {
@@ -323,15 +335,23 @@
         const shifts = byDate[iso] || [];
 
         const slotsHtml = shifts.map(s => {
-          if (s.isReopened) {
+          const reqFunc = s.requiredFunc || getRequiredFunctionClient(s.shiftType);
+          const funcAllowed = !reqFunc || (user && userFunc === reqFunc);
+
+          if (s.isReopened && funcAllowed) {
             const label = s.assigned ? `↻ ${s.shiftType} (${s.assigned})` : `↻ ${s.shiftType}`;
-            return `<button class="slot-reopen" title="Zur Übernahme freigegeben – klicken zum Übernehmen" onclick="handleBook(${s.rowIndex}, '${s.shiftType}', '${s.deDate}', this)">${label}</button>`;
+            return `<button class="slot-reopen" title="Zur Übernahme freigegeben" onclick="handleBook(${s.rowIndex}, '${s.shiftType}', '${s.deDate}', this)">${label}</button>`;
+          }
+          if (s.isLocked) {
+            const text = s.assigned ? `🔒 ${s.shiftType}: ${s.assigned}` : `🔒 ${s.shiftType} (gesperrt)`;
+            return `<div class="slot-locked" title="Gesperrt">${text}</div>`;
+          }
+          if (!funcAllowed) {
+            const label = s.assigned ? `🔒 ${s.shiftType}: ${s.assigned}` : `🔒 ${s.shiftType} (nur ${reqFunc})`;
+            return `<div class="slot-locked" title="Nur für Funktion ${reqFunc} buchbar">${label}</div>`;
           }
           if (s.isBookable) {
-            return `<button class="slot-btn" title="${s.shiftType} FIX buchen (Stichtag: ${s.deadlineDe || '–'})" onclick="handleBook(${s.rowIndex}, '${s.shiftType}', '${s.deDate}', this)">+ ${s.shiftType}</button>`;
-          }
-          if (!s.assigned) {
-            return `<div class="slot-locked" title="${s.isLocked ? 'Gesperrt' : 'Stichtag überschritten: ' + s.deadlineDe}">${s.shiftType} (gesperrt)</div>`;
+            return `<button class="slot-btn" title="${s.shiftType} FIX buchen" onclick="handleBook(${s.rowIndex}, '${s.shiftType}', '${s.deDate}', this)">+ ${s.shiftType}</button>`;
           }
           const isMine = user && s.assigned === user;
           return `<div class="slot-fix ${isMine ? 'mine' : ''}" title="${s.shiftType}: ${s.assigned}"><b>${s.shiftType}:</b> ${s.assigned}</div>`;
@@ -355,9 +375,18 @@
       const container = document.getElementById('openList');
       const month = getSelectedMonth();
       const filter = document.getElementById('shiftFilter').value;
-      const list = APP_DATA.openShifts.filter(s => s.isoDate.startsWith(month + '-') && (!filter || s.shiftType === filter));
+      const user = document.getElementById('userSelect').value;
+      const userFunc = getUserFunc(user);
+
+      const list = (APP_DATA.openShifts || []).filter(s => {
+        if (!s.isoDate.startsWith(month + '-')) return false;
+        if (filter && s.shiftType !== filter) return false;
+        const reqFunc = s.requiredFunc || getRequiredFunctionClient(s.shiftType);
+        return !reqFunc || (user && userFunc === reqFunc);
+      });
+
       if (!list.length) {
-        container.innerHTML = '<div class="empty">Aktuell keine offenen Dienste in dieser Auswahl.</div>';
+        container.innerHTML = '<div class="empty">Aktuell keine buchbaren Dienste in dieser Auswahl.</div>';
         return;
       }
       container.innerHTML = list.map(s => `
@@ -365,8 +394,9 @@
           <div class="card-info">
             <strong>${s.weekday}, ${s.deDate}</strong>
             <span class="badge">${s.shiftType}</span>
+            ${s.isReopened ? '<span class="badge" style="background:#ffedd5;color:#9a3412;">Übernahme</span>' : ''}
           </div>
-          <button class="btn" onclick="handleBook(${s.rowIndex}, '${s.shiftType}', '${s.deDate}', this)">FIX buchen</button>
+          <button class="btn" onclick="handleBook(${s.rowIndex}, '${s.shiftType}', '${s.deDate}', this)">${s.isReopened ? 'Übernehmen' : 'FIX buchen'}</button>
         </div>
       `).join('');
     }
@@ -379,7 +409,7 @@
         container.innerHTML = '<div class="empty">Bitte oben zuerst deinen Namen auswählen.</div>';
         return;
       }
-      const list = APP_DATA.allShifts.filter(s => s.assigned === user && s.isoDate.startsWith(month + '-'));
+      const list = (APP_DATA.allShifts || []).filter(s => s.assigned === user && s.isoDate.startsWith(month + '-'));
       if (!list.length) {
         container.innerHTML = '<div class="empty">Du hast im gewählten Monat noch keine Dienste gebucht.</div>';
         return;
@@ -398,7 +428,7 @@
     function renderVacs() {
       const user = document.getElementById('userSelect').value;
       const container = document.getElementById('vacList');
-      const list = user ? APP_DATA.vacations.filter(v => v.name === user) : APP_DATA.vacations;
+      const list = user ? (APP_DATA.vacations || []).filter(v => v.name === user) : (APP_DATA.vacations || []);
       if (!list.length) {
         container.innerHTML = '<div class="empty">Noch keine Urlaube eingetragen.</div>';
         return;
