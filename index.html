@@ -338,21 +338,32 @@
           const reqFunc = s.requiredFunc || getRequiredFunctionClient(s.shiftType);
           const funcAllowed = !reqFunc || (user && userFunc === reqFunc);
 
-          if (s.isReopened && funcAllowed) {
-            const label = s.assigned ? `↻ ${s.shiftType} (${s.assigned})` : `↻ ${s.shiftType}`;
-            return `<button class="slot-reopen" title="Zur Übernahme freigegeben" onclick="handleBook(${s.rowIndex}, '${s.shiftType}', '${s.deDate}', this)">${label}</button>`;
-          }
-          if (s.isLocked) {
+          // 1. Explizite Sperre (z. B. abgelaufener Monat)
+          if (s.isLocked && !s.isReopened) {
             const text = s.assigned ? `🔒 ${s.shiftType}: ${s.assigned}` : `🔒 ${s.shiftType} (gesperrt)`;
             return `<div class="slot-locked" title="Gesperrt">${text}</div>`;
           }
+
+          // 2. Funktions-Sperre (z. B. Noel ohne Funktion bei Spät/Zwischendienst/OP-Tag)
           if (!funcAllowed) {
-            const label = s.assigned ? `🔒 ${s.shiftType}: ${s.assigned}` : `🔒 ${s.shiftType} (nur ${reqFunc})`;
+            const label = s.assigned
+              ? `🔒 ${s.shiftType}: ${s.assigned}`
+              : `🔒 ${s.shiftType} (nur ${reqFunc})`;
             return `<div class="slot-locked" title="Nur für Funktion ${reqFunc} buchbar">${label}</div>`;
           }
+
+          // 3. Wieder freigegeben (Krankheits-/Ersatzübernahme)
+          if (s.isReopened) {
+            const label = s.assigned ? `↻ ${s.shiftType} (${s.assigned})` : `↻ ${s.shiftType}`;
+            return `<button class="slot-reopen" title="Zur Übernahme freigegeben" onclick="handleBook(${s.rowIndex}, '${s.shiftType}', '${s.deDate}', this)">${label}</button>`;
+          }
+
+          // 4. Regulär buchbar
           if (s.isBookable) {
             return `<button class="slot-btn" title="${s.shiftType} FIX buchen" onclick="handleBook(${s.rowIndex}, '${s.shiftType}', '${s.deDate}', this)">+ ${s.shiftType}</button>`;
           }
+
+          // 5. Bereits FIX besetzt
           const isMine = user && s.assigned === user;
           return `<div class="slot-fix ${isMine ? 'mine' : ''}" title="${s.shiftType}: ${s.assigned}"><b>${s.shiftType}:</b> ${s.assigned}</div>`;
         }).join('');
