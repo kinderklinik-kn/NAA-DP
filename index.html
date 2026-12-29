@@ -292,6 +292,13 @@
       localStorage.setItem('naa_user', document.getElementById('userSelect').value);
     }
 
+    function isWeekendIsoClient(isoDate) {
+      if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return false;
+      const [y, m, d] = isoDate.split('-').map(Number);
+      const dow = new Date(y, m - 1, d, 12, 0, 0).getDay();
+      return dow === 0 || dow === 6;
+    }
+
     function normalizeFuncTokenClient(val) {
       const v = String(val || '').trim().toUpperCase();
       if (v === 'SPAET' || v === 'SPÄT') return 'SPÄT';
@@ -307,8 +314,8 @@
       return String(found.func || '').split(',').map(normalizeFuncTokenClient).filter(Boolean);
     }
 
-    function getRequiredFunctionClient(shiftType) {
-      if (shiftType === 'Früh') return 'FRÜH';
+    function getRequiredFunctionClient(shiftType, isoDate) {
+      if (shiftType === 'Früh') return isWeekendIsoClient(isoDate) ? '' : 'FRÜH';
       if (shiftType === 'Spät' || shiftType === 'Zwischendienst') return 'SPÄT';
       if (shiftType === 'OP-Tag') return 'OP';
       return '';
@@ -402,7 +409,11 @@
         const shifts = byDate[iso] || [];
 
         const slotsHtml = shifts.map(s => {
-          const reqFunc = normalizeFuncTokenClient(s.requiredFunc || getRequiredFunctionClient(s.shiftType));
+          const reqFunc = normalizeFuncTokenClient(
+            Object.prototype.hasOwnProperty.call(s, 'requiredFunc')
+              ? s.requiredFunc
+              : getRequiredFunctionClient(s.shiftType, s.isoDate)
+          );
           const funcAllowed = !reqFunc || (user && userFuncs.includes(reqFunc));
 
           if (s.isLocked && !s.isReopened) {
@@ -410,7 +421,9 @@
             return `<div class="slot-locked" title="Gesperrt">${text}</div>`;
           }
           if (!funcAllowed) {
-            const label = s.assigned ? `🔒 ${s.shiftType}: ${s.assigned}` : `🔒 ${s.shiftType} (nur ${reqFunc})`;
+            const label = s.assigned
+              ? `🔒 ${s.shiftType}: ${s.assigned}`
+              : `🔒 ${s.shiftType} (nur ${reqFunc})`;
             return `<div class="slot-locked" title="Nur für Funktion ${reqFunc} buchbar">${label}</div>`;
           }
           if (s.isReopened) {
@@ -449,7 +462,11 @@
         if (!s.isBookable) return false;
         if (!s.isoDate.startsWith(month + '-')) return false;
         if (filter && s.shiftType !== filter) return false;
-        const reqFunc = normalizeFuncTokenClient(s.requiredFunc || getRequiredFunctionClient(s.shiftType));
+        const reqFunc = normalizeFuncTokenClient(
+          Object.prototype.hasOwnProperty.call(s, 'requiredFunc')
+            ? s.requiredFunc
+            : getRequiredFunctionClient(s.shiftType, s.isoDate)
+        );
         return !reqFunc || (user && userFuncs.includes(reqFunc));
       });
 
