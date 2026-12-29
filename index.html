@@ -177,9 +177,11 @@
 
   <script>
     // HIER eure Apps-Script /exec-URL eintragen:
-    const API_URL = 'https://script.google.com/macros/s/AKfycbygLsE5i6aomDdy_rPN-oFN0yPGvGXapk5U4KR-5gSpEAyqBLWRKLe2J7Z06jtGxwJLEA/exec';
+    const API_URL = 'https://script.google.com/macros/s/AKfycbxzv1TDXtZF1NLQCGIwzPAg-jdsE7dFDE8eyWkqP0CZ-eZw44wlq_f9f6fNGBwPj09kxw/exec';
+    const SESSION_CACHE_KEY = 'naa_data_cache_v1';
+    const SESSION_CACHE_MS = 30000;
 
-    let APP_DATA = { staff: [], staffMeta: [], openShifts: [], allShifts: [], vacations: [] };
+    let APP_DATA = { staff: [], staffMeta: [], allShifts: [], vacations: [] };
     let CURRENT_PIN = localStorage.getItem('naa_pin') || '';
     let IS_LOGGING_IN = false;
 
@@ -193,6 +195,24 @@
       const box = document.getElementById('messageBox');
       box.className = 'msg';
       box.textContent = '';
+    }
+
+    function readSessionCache() {
+      try {
+        const raw = sessionStorage.getItem(SESSION_CACHE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || !parsed.data || (Date.now() - parsed.ts) > SESSION_CACHE_MS) return null;
+        return parsed.data;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function writeSessionCache(data) {
+      try {
+        sessionStorage.setItem(SESSION_CACHE_KEY, JSON.stringify({ ts: Date.now(), data: data }));
+      } catch (_) {}
     }
 
     async function callApi(payload, timeoutMs = 20000) {
@@ -241,10 +261,12 @@
       try {
         const res = await callApi({ action: 'init' });
         localStorage.setItem('naa_pin', pin);
+        writeSessionCache(res.data);
         onDataLoaded(res.data);
       } catch (err) {
         CURRENT_PIN = '';
         localStorage.removeItem('naa_pin');
+        sessionStorage.removeItem(SESSION_CACHE_KEY);
         showMsg(err.message, true);
         input.focus();
         input.select();
@@ -258,6 +280,7 @@
     function logout() {
       CURRENT_PIN = '';
       localStorage.removeItem('naa_pin');
+      sessionStorage.removeItem(SESSION_CACHE_KEY);
       document.getElementById('appBox').style.display = 'none';
       document.getElementById('logoutBtn').style.display = 'none';
       document.getElementById('loginBox').style.display = 'block';
@@ -281,10 +304,7 @@
       const found = APP_DATA.staffMeta.find(m => m.name === userName);
       if (!found) return [];
       if (Array.isArray(found.funcs)) return found.funcs.map(normalizeFuncTokenClient);
-      return String(found.func || '')
-        .split(',')
-        .map(normalizeFuncTokenClient)
-        .filter(Boolean);
+      return String(found.func || '').split(',').map(normalizeFuncTokenClient).filter(Boolean);
     }
 
     function getRequiredFunctionClient(shiftType) {
@@ -389,23 +409,17 @@
             const text = s.assigned ? `🔒 ${s.shiftType}: ${s.assigned}` : `🔒 ${s.shiftType} (gesperrt)`;
             return `<div class="slot-locked" title="Gesperrt">${text}</div>`;
           }
-
           if (!funcAllowed) {
-            const label = s.assigned
-              ? `🔒 ${s.shiftType}: ${s.assigned}`
-              : `🔒 ${s.shiftType} (nur ${reqFunc})`;
+            const label = s.assigned ? `🔒 ${s.shiftType}: ${s.assigned}` : `🔒 ${s.shiftType} (nur ${reqFunc})`;
             return `<div class="slot-locked" title="Nur für Funktion ${reqFunc} buchbar">${label}</div>`;
           }
-
           if (s.isReopened) {
             const label = s.assigned ? `↻ ${s.shiftType} (${s.assigned})` : `↻ ${s.shiftType}`;
             return `<button class="slot-reopen" title="Zur Übernahme freigegeben" onclick="handleBook(${s.rowIndex}, '${s.shiftType}', '${s.deDate}', this)">${label}</button>`;
           }
-
           if (s.isBookable) {
             return `<button class="slot-btn" title="${s.shiftType} FIX buchen" onclick="handleBook(${s.rowIndex}, '${s.shiftType}', '${s.deDate}', this)">+ ${s.shiftType}</button>`;
           }
-
           const isMine = user && s.assigned === user;
           return `<div class="slot-fix ${isMine ? 'mine' : ''}" title="${s.shiftType}: ${s.assigned}"><b>${s.shiftType}:</b> ${s.assigned}</div>`;
         }).join('');
@@ -431,7 +445,8 @@
       const user = document.getElementById('userSelect').value;
       const userFuncs = getUserFuncs(user);
 
-      const list = (APP_DATA.openShifts || []).filter(s => {
+      const list = (APP_DATA.allShifts || []).filter(s => {
+        if (!s.isBookable) return false;
         if (!s.isoDate.startsWith(month + '-')) return false;
         if (filter && s.shiftType !== filter) return false;
         const reqFunc = normalizeFuncTokenClient(s.requiredFunc || getRequiredFunctionClient(s.shiftType));
@@ -508,6 +523,7 @@
       clearMsg();
       try {
         const res = await callApi({ action: 'book', rowIndex: rowIndex, employeeName: user });
+        writeSessionCache(res.data);
         showMsg(res.message, false);
         onDataLoaded(res.data);
       } catch (err) {
@@ -525,6 +541,7 @@
       clearMsg();
       try {
         const res = await callApi({ action: 'vacation', employeeName: user, fromIso: fromIso, toIso: toIso, note: note });
+        writeSessionCache(res.data);
         showMsg(res.message, false);
         document.getElementById('vacFrom').value = '';
         document.getElementById('vacTo').value = '';
@@ -536,8 +553,13 @@
     }
 
     if (CURRENT_PIN) {
+      const cached = readSessionCache();
+      if (cached) onDataLoaded(cached);
       callApi({ action: 'init' })
-        .then(res => onDataLoaded(res.data))
+        .then(res => {
+          writeSessionCache(res.data);
+          onDataLoaded(res.data);
+        })
         .catch(() => logout());
     }
   </script>
