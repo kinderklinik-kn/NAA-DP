@@ -33,7 +33,7 @@
       cursor: pointer; background: #1F4E78; color: #fff; white-space: nowrap;
     }
     .btn-secondary { background: #eef2f7; color: #1F4E78; }
-    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .msg { padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-bottom: 14px; display: none; }
     .msg.ok { display: block; background: #E2EFDA; color: #375623; border: 1px solid #c6e0b4; }
     .msg.err { display: block; background: #F8CBAD; color: #9C0006; border: 1px solid #f4b084; }
@@ -93,11 +93,11 @@
 
     <div id="messageBox" class="msg"></div>
 
-    <div id="loginBox">
+    <form id="loginBox" onsubmit="event.preventDefault(); login();">
       <label for="pinInput">Team-PIN</label>
-      <input type="password" id="pinInput" placeholder="PIN eingeben" inputmode="numeric">
-      <button class="btn" style="width:100%;" onclick="login()">Anmelden</button>
-    </div>
+      <input type="password" id="pinInput" placeholder="PIN eingeben" inputmode="numeric" autocomplete="current-password">
+      <button id="loginBtn" class="btn" type="submit" style="width:100%;">Anmelden</button>
+    </form>
 
     <div id="appBox" style="display:none;">
       <div class="row2" style="align-items:end;">
@@ -177,10 +177,11 @@
 
   <script>
     // HIER eure Apps-Script /exec-URL eintragen:
-    const API_URL = 'https://script.google.com/macros/s/AKfycbxzv1TDXtZF1NLQCGIwzPAg-jdsE7dFDE8eyWkqP0CZ-eZw44wlq_f9f6fNGBwPj09kxw/exec';
+    const API_URL = 'https://script.google.com/macros/s/AKfycbygLsE5i6aomDdy_rPN-oFN0yPGvGXapk5U4KR-5gSpEAyqBLWRKLe2J7Z06jtGxwJLEA/exec';
 
     let APP_DATA = { staff: [], staffMeta: [], openShifts: [], allShifts: [], vacations: [] };
     let CURRENT_PIN = localStorage.getItem('naa_pin') || '';
+    let IS_LOGGING_IN = false;
 
     function showMsg(text, isError) {
       const box = document.getElementById('messageBox');
@@ -194,22 +195,49 @@
       box.textContent = '';
     }
 
-    async function callApi(payload) {
-      const res = await fetch(API_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(Object.assign({}, payload, { pin: CURRENT_PIN }))
-      });
-      const json = await res.json();
-      if (!json.ok) throw new Error(json.error || 'Unbekannter Fehler.');
-      return json;
+    async function callApi(payload, timeoutMs = 20000) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(Object.assign({}, payload, { pin: CURRENT_PIN })),
+          signal: controller.signal
+        });
+        const text = await res.text();
+        let json;
+        try {
+          json = JSON.parse(text);
+        } catch (_) {
+          throw new Error('Ungültige Serverantwort (bitte Deployment/Berechtigungen prüfen).');
+        }
+        if (!json.ok) throw new Error(json.error || 'Unbekannter Fehler.');
+        return json;
+      } catch (err) {
+        if (err && err.name === 'AbortError') {
+          throw new Error('Zeitüberschreitung beim Server – bitte erneut versuchen.');
+        }
+        throw err;
+      } finally {
+        clearTimeout(timer);
+      }
     }
 
     async function login() {
-      const pin = document.getElementById('pinInput').value.trim();
+      if (IS_LOGGING_IN) return;
+      const input = document.getElementById('pinInput');
+      const btn = document.getElementById('loginBtn');
+      const pin = input.value.trim();
       if (!pin) return showMsg('Bitte Team-PIN eingeben.', true);
+
+      IS_LOGGING_IN = true;
+      btn.disabled = true;
+      const prevLabel = btn.textContent;
+      btn.textContent = 'Prüfe PIN & lade Plan …';
       CURRENT_PIN = pin;
       clearMsg();
+
       try {
         const res = await callApi({ action: 'init' });
         localStorage.setItem('naa_pin', pin);
@@ -218,6 +246,12 @@
         CURRENT_PIN = '';
         localStorage.removeItem('naa_pin');
         showMsg(err.message, true);
+        input.focus();
+        input.select();
+      } finally {
+        IS_LOGGING_IN = false;
+        btn.disabled = false;
+        btn.textContent = prevLabel;
       }
     }
 
@@ -235,13 +269,26 @@
       localStorage.setItem('naa_user', document.getElementById('userSelect').value);
     }
 
-    function getUserFunc(userName) {
-      if (!userName || !Array.isArray(APP_DATA.staffMeta)) return '';
+    function normalizeFuncTokenClient(val) {
+      const v = String(val || '').trim().toUpperCase();
+      if (v === 'SPAET' || v === 'SPÄT') return 'SPÄT';
+      if (v === 'FRUEH' || v === 'FRÜH') return 'FRÜH';
+      return v;
+    }
+
+    function getUserFuncs(userName) {
+      if (!userName || !Array.isArray(APP_DATA.staffMeta)) return [];
       const found = APP_DATA.staffMeta.find(m => m.name === userName);
-      return found ? String(found.func || '').toUpperCase() : '';
+      if (!found) return [];
+      if (Array.isArray(found.funcs)) return found.funcs.map(normalizeFuncTokenClient);
+      return String(found.func || '')
+        .split(',')
+        .map(normalizeFuncTokenClient)
+        .filter(Boolean);
     }
 
     function getRequiredFunctionClient(shiftType) {
+      if (shiftType === 'Früh') return 'FRÜH';
       if (shiftType === 'Spät' || shiftType === 'Zwischendienst') return 'SPÄT';
       if (shiftType === 'OP-Tag') return 'OP';
       return '';
@@ -303,7 +350,7 @@
       const grid = document.getElementById('calGrid');
       const month = getSelectedMonth();
       const user = document.getElementById('userSelect').value;
-      const userFunc = getUserFunc(user);
+      const userFuncs = getUserFuncs(user);
       const [yStr, mStr] = month.split('-');
       const year = Number(yStr);
       const monthIdx = Number(mStr) - 1;
@@ -335,16 +382,14 @@
         const shifts = byDate[iso] || [];
 
         const slotsHtml = shifts.map(s => {
-          const reqFunc = s.requiredFunc || getRequiredFunctionClient(s.shiftType);
-          const funcAllowed = !reqFunc || (user && userFunc === reqFunc);
+          const reqFunc = normalizeFuncTokenClient(s.requiredFunc || getRequiredFunctionClient(s.shiftType));
+          const funcAllowed = !reqFunc || (user && userFuncs.includes(reqFunc));
 
-          // 1. Explizite Sperre (z. B. abgelaufener Monat)
           if (s.isLocked && !s.isReopened) {
             const text = s.assigned ? `🔒 ${s.shiftType}: ${s.assigned}` : `🔒 ${s.shiftType} (gesperrt)`;
             return `<div class="slot-locked" title="Gesperrt">${text}</div>`;
           }
 
-          // 2. Funktions-Sperre (z. B. Noel ohne Funktion bei Spät/Zwischendienst/OP-Tag)
           if (!funcAllowed) {
             const label = s.assigned
               ? `🔒 ${s.shiftType}: ${s.assigned}`
@@ -352,18 +397,15 @@
             return `<div class="slot-locked" title="Nur für Funktion ${reqFunc} buchbar">${label}</div>`;
           }
 
-          // 3. Wieder freigegeben (Krankheits-/Ersatzübernahme)
           if (s.isReopened) {
             const label = s.assigned ? `↻ ${s.shiftType} (${s.assigned})` : `↻ ${s.shiftType}`;
             return `<button class="slot-reopen" title="Zur Übernahme freigegeben" onclick="handleBook(${s.rowIndex}, '${s.shiftType}', '${s.deDate}', this)">${label}</button>`;
           }
 
-          // 4. Regulär buchbar
           if (s.isBookable) {
             return `<button class="slot-btn" title="${s.shiftType} FIX buchen" onclick="handleBook(${s.rowIndex}, '${s.shiftType}', '${s.deDate}', this)">+ ${s.shiftType}</button>`;
           }
 
-          // 5. Bereits FIX besetzt
           const isMine = user && s.assigned === user;
           return `<div class="slot-fix ${isMine ? 'mine' : ''}" title="${s.shiftType}: ${s.assigned}"><b>${s.shiftType}:</b> ${s.assigned}</div>`;
         }).join('');
@@ -387,13 +429,13 @@
       const month = getSelectedMonth();
       const filter = document.getElementById('shiftFilter').value;
       const user = document.getElementById('userSelect').value;
-      const userFunc = getUserFunc(user);
+      const userFuncs = getUserFuncs(user);
 
       const list = (APP_DATA.openShifts || []).filter(s => {
         if (!s.isoDate.startsWith(month + '-')) return false;
         if (filter && s.shiftType !== filter) return false;
-        const reqFunc = s.requiredFunc || getRequiredFunctionClient(s.shiftType);
-        return !reqFunc || (user && userFunc === reqFunc);
+        const reqFunc = normalizeFuncTokenClient(s.requiredFunc || getRequiredFunctionClient(s.shiftType));
+        return !reqFunc || (user && userFuncs.includes(reqFunc));
       });
 
       if (!list.length) {
