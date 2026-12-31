@@ -166,7 +166,7 @@
       <div id="tab-cal" class="section active">
         <div class="cal-legend">
           <span><i class="dot open"></i> Offen (klickbar)</span>
-          <span><i class="dot fix"></i> FIX besetzt</span>
+          <span><i class="dot fix"></i> Dienst besetzt</span>
           <span><i class="dot conflict"></i> Mehrfach / Konflikt</span>
           <span><i class="dot vac"></i> Dein Urlaub</span>
           <span><i class="dot wish"></i> Dein Wunschtag</span>
@@ -185,12 +185,12 @@
         <label for="shiftFilter">Nach Diensttyp filtern:</label>
         <select id="shiftFilter" onchange="renderOpenList()">
           <option value="">Alle Dienste anzeigen</option>
-          <option value="Früh">Früh</option>
-          <option value="Zwischendienst">Zwischendienst</option>
-          <option value="OP-Tag">OP-Tag</option>
-          <option value="Spät">Spät</option>
-          <option value="Spät S1">Spät S1</option>
-          <option value="Nacht">Nacht</option>
+          <option value="F">Frühdienst</option>
+          <option value="Z">Zwischendienst</option>
+          <option value="OP">OP-Tag</option>
+          <option value="S">Spätdienst</option>
+          <option value="S1">Spätdienst S1</option>
+          <option value="N">Nachtdienst</option>
         </select>
         <div id="openList"><div class="empty">Lade offene Dienste …</div></div>
       </div>
