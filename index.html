@@ -613,7 +613,7 @@
       quotaBox.textContent = user
         ? `Wunschtage in ${month} für ${user}: ${usedForUser} / ${maxW} genutzt`
         : `Bitte oben deinen Namen wählen (Limit: ${maxW} Wunschtage pro Monat)`;
-      saveBtn.disabled = !user || usedForUser >= maxW || IS_BUSY;
+      saveBtn.disabled = !user || usedForUser >= maxW;
 
       if (!list.length) {
         container.innerHTML = '<div class="empty">Noch keine Wunschtage in diesem Monat eingetragen.</div>';
