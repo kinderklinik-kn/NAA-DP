@@ -23,16 +23,20 @@
     .section { display: none; }
     .section.active { display: block; }
     .card {
-      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
       border: 1px solid #e5e7eb; border-radius: 8px; padding: 11px 12px; margin-bottom: 8px; background: #fafafa;
     }
     .card-info { font-size: 14px; }
+    .card-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
     .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 700; margin-left: 6px; background: #D9E1F2; color: #1F4E78; }
+    .badge.conflict { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; }
+    .badge.fix { background: #dcfce7; color: #166534; }
     .btn {
       padding: 9px 14px; border: none; border-radius: 8px; font-weight: 600; font-size: 13px;
       cursor: pointer; background: #1F4E78; color: #fff; white-space: nowrap;
     }
     .btn-secondary { background: #eef2f7; color: #1F4E78; }
+    .btn-warn { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; }
     .btn-danger { background: #fee2e2; color: #991b1b; }
     .btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .msg { padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-bottom: 14px; display: none; }
@@ -46,13 +50,18 @@
       padding: 10px 12px; border-radius: 8px; background: #f3e8ff; color: #5b21b6;
       border: 1px solid #d8b4fe; font-size: 13px; font-weight: 600; margin-bottom: 12px;
     }
+    .wish-slot {
+      border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; background: #fafafa;
+    }
+    .wish-slot-title { font-size: 12px; font-weight: 700; color: #5b21b6; margin-bottom: 6px; }
 
     /* Kalender */
     .cal-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: #4b5563; margin-bottom: 10px; align-items: center; }
     .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
     .dot.open { background: #dc2626; }
     .dot.fix { background: #16a34a; }
-    .dot.vac { background: #d97706; }
+    .dot.conflict { background: #d97706; }
+    .dot.vac { background: #f59e0b; }
     .dot.wish { background: #7c3aed; }
     .dot.lock { background: #6b7280; }
     .cal-wrap { overflow-x: auto; }
@@ -75,9 +84,11 @@
     .slot-fix {
       border: 1px solid #bbf7d0; background: #f0fdf4; color: #166534;
       border-radius: 6px; padding: 4px 6px; font-size: 11px;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      display: flex; justify-content: space-between; align-items: center; gap: 4px;
     }
+    .slot-fix.conflict { border-color: #fcd34d; background: #fffbeb; color: #92400e; }
     .slot-fix.mine { outline: 2px solid #1F4E78; font-weight: 700; }
+    .slot-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .slot-locked {
       border: 1px solid #d1d5db; background: #f3f4f6; color: #6b7280;
       border-radius: 6px; padding: 4px 6px; font-size: 11px;
@@ -89,6 +100,14 @@
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .slot-reopen:hover { background: #ffedd5; }
+    .count-pill {
+      flex-shrink: 0; background: #d97706; color: #fff; border-radius: 999px;
+      padding: 0 5px; font-size: 10px; font-weight: 700; line-height: 16px;
+    }
+
+    dialog { border: 1px solid #d1d5db; border-radius: 12px; padding: 18px; max-width: 440px; width: calc(100% - 24px); box-shadow: 0 12px 30px rgba(0,0,0,0.2); }
+    dialog::backdrop { background: rgba(15, 23, 42, 0.45); }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
   </style>
 </head>
 <body>
@@ -97,7 +116,9 @@
       <h1>NAA Dienstplan</h1>
       <button id="logoutBtn" class="btn btn-secondary" style="display:none; padding:6px 10px; font-size:12px;" onclick="logout()">Abmelden</button>
     </div>
-    <div class="sub">Buchungen sind direkt <b>FIX</b>. Urlaub, Ruhezeit (Nacht → Früh) und Funktionen werden automatisch geprüft.</div>
+    <div class="sub">
+      Mehrfachbelegungen sind möglich (Entscheidung in der Planung). Urlaub, Ruhezeit (Nacht → Früh) und Funktionen werden automatisch geprüft.
+    </div>
 
     <div id="messageBox" class="msg"></div>
 
@@ -133,6 +154,7 @@
         <div class="cal-legend">
           <span><i class="dot open"></i> Offen (klickbar)</span>
           <span><i class="dot fix"></i> FIX besetzt</span>
+          <span><i class="dot conflict"></i> Mehrfach / Konflikt</span>
           <span><i class="dot vac"></i> Dein Urlaub</span>
           <span><i class="dot wish"></i> Dein Wunschtag</span>
           <span><i class="dot lock"></i> Gesperrt / Funktion</span>
@@ -185,17 +207,27 @@
 
       <div id="tab-wish" class="section">
         <div id="wishQuotaBox" class="quota-box">Wunschtage im gewählten Monat: – / 3</div>
-        <div class="row2">
-          <div>
-            <label for="wishDate">Wunschtag (Datum)</label>
-            <input type="date" id="wishDate">
+
+        <div id="wishSlotsEditor"></div>
+        <button id="wishSaveAllBtn" class="btn" style="width:100%;margin-bottom:14px;" onclick="submitShiftWishes(this)">
+          Bis zu 3 Wunsch-Tage (mit Wunsch-Dienst) speichern
+        </button>
+
+        <details style="margin-bottom:12px;">
+          <summary style="cursor:pointer;font-size:13px;font-weight:600;color:#4b5563;">Einzelnen Wunschtag schnell ergänzen</summary>
+          <div class="row2" style="margin-top:10px;">
+            <div>
+              <label for="wishDate">Wunschtag (Datum)</label>
+              <input type="date" id="wishDate">
+            </div>
+            <div>
+              <label for="wishNote">Notiz (optional)</label>
+              <input type="text" id="wishNote" placeholder="z. B. Familienfeier, privat verplant">
+            </div>
           </div>
-          <div>
-            <label for="wishNote">Notiz (optional)</label>
-            <input type="text" id="wishNote" placeholder="z. B. Familienfeier, privat verplant">
-          </div>
-        </div>
-        <button id="wishSaveBtn" class="btn" style="width:100%;" onclick="submitWish(this)">Wunschtag speichern</button>
+          <button id="wishSaveBtn" class="btn btn-secondary" style="width:100%;" onclick="submitWish(this)">Einzelnen Wunschtag speichern</button>
+        </details>
+
         <hr style="border:none;border-top:1px solid #e5e7eb;margin:18px 0 12px;">
         <label>Deine Wunschtage im gewählten Monat</label>
         <div id="wishList"><div class="empty">–</div></div>
@@ -203,14 +235,43 @@
     </div>
   </div>
 
+  <dialog id="correctDialog">
+    <form method="dialog" onsubmit="event.preventDefault(); submitCorrection();">
+      <h3 style="margin:0 0 6px;color:#1F4E78;">Gebuchten Dienst korrigieren</h3>
+      <div id="corrMeta" style="font-size:13px;color:#6b7280;margin-bottom:12px;"></div>
+      <input type="hidden" id="corrRowIndex">
+      <label for="corrStaff">Neuer Mitarbeiter</label>
+      <select id="corrStaff"></select>
+      <label for="corrReason">Grund / Notiz</label>
+      <input type="text" id="corrReason" placeholder="z. B. Tausch, Krankheit, Korrektur">
+      <label style="display:flex;align-items:center;gap:8px;font-weight:600;margin-bottom:12px;">
+        <input type="checkbox" id="corrFix" checked style="width:auto;margin:0;">
+        Status auf FIX setzen (sonst KORRIGIERT)
+      </label>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" onclick="closeCorrectDialog()">Abbrechen</button>
+        <button type="submit" id="corrSaveBtn" class="btn">Korrektur speichern</button>
+      </div>
+    </form>
+  </dialog>
+
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbxzv1TDXtZF1NLQCGIwzPAg-jdsE7dFDE8eyWkqP0CZ-eZw44wlq_f9f6fNGBwPj09kxw/exec';
-    const SESSION_CACHE_KEY = 'naa_data_cache_v2';
+    const SESSION_CACHE_KEY = 'naa_data_cache_v3';
     const SESSION_CACHE_MS = 30000;
+    const SHIFT_TYPES = ['', 'Früh', 'Zwischendienst', 'OP-Tag', 'Spät', 'Spät S1', 'Nacht'];
 
-    let APP_DATA = { staff: [], staffMeta: [], allShifts: [], vacations: [], wishes: [], maxWishesPerMonth: 3 };
+    let APP_DATA = { staff: [], staffMeta: [], allShifts: [], vacations: [], wishes: [], candidates: [], maxWishesPerMonth: 3 };
     let CURRENT_PIN = localStorage.getItem('naa_pin') || '';
     let IS_BUSY = false;
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
 
     function showMsg(text, isError) {
       const box = document.getElementById('messageBox');
@@ -284,12 +345,9 @@
         return;
       }
       if (res && res.delta) {
-        if (Array.isArray(res.delta.vacations)) {
-          APP_DATA.vacations = res.delta.vacations;
-        }
-        if (Array.isArray(res.delta.wishes)) {
-          APP_DATA.wishes = res.delta.wishes;
-        }
+        if (Array.isArray(res.delta.vacations)) APP_DATA.vacations = res.delta.vacations;
+        if (Array.isArray(res.delta.wishes)) APP_DATA.wishes = res.delta.wishes;
+        if (Array.isArray(res.delta.candidates)) APP_DATA.candidates = res.delta.candidates;
         if (res.delta.shift && Array.isArray(APP_DATA.allShifts)) {
           const idx = APP_DATA.allShifts.findIndex(s => s.rowIndex === res.delta.shift.rowIndex);
           if (idx >= 0) APP_DATA.allShifts[idx] = res.delta.shift;
@@ -375,12 +433,16 @@
       return '';
     }
 
+    function getCandidatesForRow(rowIndex) {
+      return (APP_DATA.candidates || []).filter(c => Number(c.rowIndex) === Number(rowIndex) && c.status !== 'ABGELEHNT');
+    }
+
     function onDataLoaded(data) {
       if (!data || typeof data !== 'object' || !Array.isArray(data.staff)) {
         showMsg('Keine gültigen Plan-Daten vom Server erhalten.', true);
         return;
       }
-      APP_DATA = Object.assign({ staff: [], staffMeta: [], allShifts: [], vacations: [], wishes: [], maxWishesPerMonth: 3 }, data);
+      APP_DATA = Object.assign({ staff: [], staffMeta: [], allShifts: [], vacations: [], wishes: [], candidates: [], maxWishesPerMonth: 3 }, data);
       document.getElementById('loginBox').style.display = 'none';
       document.getElementById('appBox').style.display = 'block';
       document.getElementById('logoutBtn').style.display = 'inline-block';
@@ -395,6 +457,10 @@
         if (name === saved) opt.selected = true;
         sel.appendChild(opt);
       });
+
+      const corrSel = document.getElementById('corrStaff');
+      corrSel.innerHTML = APP_DATA.staff.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('');
+
       renderAll();
     }
 
@@ -480,26 +546,36 @@
               : getRequiredFunctionClient(s.shiftType, s.isoDate)
           );
           const funcAllowed = !reqFunc || (user && userFuncs.includes(reqFunc));
+          const cands = getCandidatesForRow(s.rowIndex);
+          const candCount = Math.max(cands.length, s.assigned ? 1 : 0);
+          const isConflict = candCount > 1 || String(s.status || '').toUpperCase().startsWith('KONFLIKT');
+          const candTitle = cands.length ? `Kandidaten: ${cands.map(c => c.name).join(', ')}` : '';
 
           if (s.isLocked && !s.isReopened) {
             const text = s.assigned ? `🔒 ${s.shiftType}: ${s.assigned}` : `🔒 ${s.shiftType} (gesperrt)`;
-            return `<div class="slot-locked" title="Gesperrt">${text}</div>`;
+            return `<div class="slot-locked" title="Gesperrt">${escapeHtml(text)}</div>`;
           }
           if (!funcAllowed) {
             const label = s.assigned
               ? `🔒 ${s.shiftType}: ${s.assigned}`
               : `🔒 ${s.shiftType} (nur ${reqFunc})`;
-            return `<div class="slot-locked" title="Nur für Funktion ${reqFunc} buchbar">${label}</div>`;
+            return `<div class="slot-locked" title="Nur für Funktion ${escapeHtml(reqFunc)} buchbar">${escapeHtml(label)}</div>`;
           }
           if (s.isReopened) {
             const label = s.assigned ? `↻ ${s.shiftType} (${s.assigned})` : `↻ ${s.shiftType}`;
-            return `<button class="slot-reopen" title="Zur Übernahme freigegeben" onclick="handleBook(${s.rowIndex}, '${s.shiftType}', '${s.deDate}', '${s.isoDate}', this)">${label}</button>`;
+            return `<button class="slot-reopen" title="Zur Übernahme freigegeben" onclick="handleBook(${s.rowIndex}, '${escapeHtml(s.shiftType)}', '${escapeHtml(s.deDate)}', '${s.isoDate}', this)">${escapeHtml(label)}</button>`;
           }
-          if (s.isBookable) {
-            return `<button class="slot-btn" title="${s.shiftType} FIX buchen" onclick="handleBook(${s.rowIndex}, '${s.shiftType}', '${s.deDate}', '${s.isoDate}', this)">+ ${s.shiftType}</button>`;
+          if (s.isBookable && !s.assigned) {
+            return `<button class="slot-btn" title="${escapeHtml(s.shiftType)} buchen oder vormerken" onclick="handleBook(${s.rowIndex}, '${escapeHtml(s.shiftType)}', '${escapeHtml(s.deDate)}', '${s.isoDate}', this)">+ ${escapeHtml(s.shiftType)}</button>`;
           }
           const isMine = user && s.assigned === user;
-          return `<div class="slot-fix ${isMine ? 'mine' : ''}" title="${s.shiftType}: ${s.assigned}"><b>${s.shiftType}:</b> ${s.assigned}</div>`;
+          const pill = isConflict ? `<span class="count-pill" title="${escapeHtml(candTitle)}">${candCount}</span>` : '';
+          return `
+            <div class="slot-fix ${isConflict ? 'conflict' : ''} ${isMine ? 'mine' : ''}" title="${escapeHtml(s.shiftType + ': ' + s.assigned + (candTitle ? ' | ' + candTitle : ''))}">
+              <span class="slot-text"><b>${escapeHtml(s.shiftType)}:</b> ${escapeHtml(s.assigned)}</span>
+              ${pill}
+            </div>
+          `;
         }).join('');
 
         const badges = [
@@ -529,7 +605,7 @@
       const userFuncs = getUserFuncs(user);
 
       const list = (APP_DATA.allShifts || []).filter(s => {
-        if (!s.isBookable) return false;
+        if (s.isLocked && !s.isReopened) return false;
         if (!s.isoDate.startsWith(month + '-')) return false;
         if (filter && s.shiftType !== filter) return false;
         const reqFunc = normalizeFuncTokenClient(
@@ -541,20 +617,33 @@
       });
 
       if (!list.length) {
-        container.innerHTML = '<div class="empty">Aktuell keine buchbaren Dienste in dieser Auswahl.</div>';
+        container.innerHTML = '<div class="empty">Aktuell keine passenden Dienste in dieser Auswahl.</div>';
         return;
       }
-      container.innerHTML = list.map(s => `
-        <div class="card">
-          <div class="card-info">
-            <strong>${s.weekday}, ${s.deDate}</strong>
-            <span class="badge">${s.shiftType}</span>
-            ${isUserWishDay(user, s.isoDate) ? '<span class="badge" style="background:#ede9fe;color:#5b21b6;">Wunschtag</span>' : ''}
-            ${s.isReopened ? '<span class="badge" style="background:#ffedd5;color:#9a3412;">Übernahme</span>' : ''}
+
+      container.innerHTML = list.map(s => {
+        const cands = getCandidatesForRow(s.rowIndex);
+        const candCount = Math.max(cands.length, s.assigned ? 1 : 0);
+        const isConflict = candCount > 1 || String(s.status || '').toUpperCase().startsWith('KONFLIKT');
+        const candInfo = cands.length ? ` <span style="color:#6b7280;font-size:12px;">(${escapeHtml(cands.map(c => c.name).join(', '))})</span>` : '';
+
+        return `
+          <div class="card">
+            <div class="card-info">
+              <strong>${escapeHtml(s.weekday)}, ${escapeHtml(s.deDate)}</strong>
+              <span class="badge">${escapeHtml(s.shiftType)}</span>
+              ${s.assigned ? `<span class="badge fix">${escapeHtml(s.assigned)}</span>` : ''}
+              ${isConflict ? `<span class="badge conflict">Mehrfach (${candCount})</span>` : ''}
+              ${isUserWishDay(user, s.isoDate) ? '<span class="badge" style="background:#ede9fe;color:#5b21b6;">Wunschtag</span>' : ''}
+              ${candInfo}
+            </div>
+            <div class="card-actions">
+              ${s.isBookable ? `<button class="btn" onclick="handleBook(${s.rowIndex}, '${escapeHtml(s.shiftType)}', '${escapeHtml(s.deDate)}', '${s.isoDate}', this)">${s.isReopened ? 'Übernehmen' : 'Buchen'}</button>` : ''}
+              <button class="btn btn-warn" onclick="handleMultiBook(${s.rowIndex}, '${escapeHtml(s.shiftType)}', '${escapeHtml(s.deDate)}', '${s.isoDate}', this)">Mehrfach-Wunsch</button>
+            </div>
           </div>
-          <button class="btn" onclick="handleBook(${s.rowIndex}, '${s.shiftType}', '${s.deDate}', '${s.isoDate}', this)">${s.isReopened ? 'Übernehmen' : 'FIX buchen'}</button>
-        </div>
-      `).join('');
+        `;
+      }).join('');
     }
 
     function renderMine() {
@@ -570,15 +659,24 @@
         container.innerHTML = '<div class="empty">Du hast im gewählten Monat noch keine Dienste gebucht.</div>';
         return;
       }
-      container.innerHTML = list.map(s => `
-        <div class="card">
-          <div class="card-info">
-            <strong>${s.weekday}, ${s.deDate}</strong>
-            <span class="badge">${s.shiftType}</span>
+      container.innerHTML = list.map(s => {
+        const cands = getCandidatesForRow(s.rowIndex).map(c => c.name).filter(Boolean);
+        const statusLabel = s.status || 'FIX';
+        const isConflict = statusLabel.toUpperCase().startsWith('KONFLIKT') || cands.length > 1;
+        return `
+          <div class="card">
+            <div class="card-info">
+              <strong>${escapeHtml(s.weekday)}, ${escapeHtml(s.deDate)}</strong>
+              <span class="badge">${escapeHtml(s.shiftType)}</span>
+              <span class="badge ${isConflict ? 'conflict' : 'fix'}">${escapeHtml(statusLabel)}</span>
+              ${cands.length ? `<div style="font-size:12px;color:#6b7280;margin-top:4px;">Kandidaten: ${escapeHtml(cands.join(', '))}</div>` : ''}
+            </div>
+            <div class="card-actions">
+              <button class="btn btn-secondary" onclick="openCorrectDialog(${s.rowIndex}, '${escapeHtml(s.shiftType)}', '${escapeHtml(s.deDate)}', '${escapeHtml(s.assigned)}')">Korrigieren</button>
+            </div>
           </div>
-          <span style="font-size:12px;font-weight:700;color:#375623;">FIX</span>
-        </div>
-      `).join('');
+        `;
+      }).join('');
     }
 
     function renderVacs() {
@@ -592,8 +690,8 @@
       container.innerHTML = list.map(v => `
         <div class="card">
           <div class="card-info">
-            <strong>${v.name}</strong>: ${v.fromDe} – ${v.toDe}
-            ${v.note ? `<span style="color:#6b7280;font-size:12px;"> (${v.note})</span>` : ''}
+            <strong>${escapeHtml(v.name)}</strong>: ${escapeHtml(v.fromDe)} – ${escapeHtml(v.toDe)}
+            ${v.note ? `<span style="color:#6b7280;font-size:12px;"> (${escapeHtml(v.note)})</span>` : ''}
           </div>
         </div>
       `).join('');
@@ -604,16 +702,48 @@
       const month = getSelectedMonth();
       const maxW = APP_DATA.maxWishesPerMonth || 3;
       const quotaBox = document.getElementById('wishQuotaBox');
-      const saveBtn = document.getElementById('wishSaveBtn');
+      const saveSingleBtn = document.getElementById('wishSaveBtn');
+      const saveAllBtn = document.getElementById('wishSaveAllBtn');
+      const editor = document.getElementById('wishSlotsEditor');
       const container = document.getElementById('wishList');
 
+      const myMonthWishes = user
+        ? (APP_DATA.wishes || []).filter(w => w.name === user && w.month === month).slice(0, maxW)
+        : [];
       const list = (APP_DATA.wishes || []).filter(w => (!user || w.name === user) && w.month === month);
-      const usedForUser = user ? (APP_DATA.wishes || []).filter(w => w.name === user && w.month === month).length : 0;
 
       quotaBox.textContent = user
-        ? `Wunschtage in ${month} für ${user}: ${usedForUser} / ${maxW} genutzt`
+        ? `Wunschtage in ${month} für ${user}: ${myMonthWishes.length} / ${maxW} genutzt`
         : `Bitte oben deinen Namen wählen (Limit: ${maxW} Wunschtage pro Monat)`;
-      saveBtn.disabled = !user || usedForUser >= maxW;
+      saveSingleBtn.disabled = !user || myMonthWishes.length >= maxW;
+      saveAllBtn.disabled = !user;
+
+      editor.innerHTML = [0, 1, 2].map(idx => {
+        const w = myMonthWishes[idx] || {};
+        const cleanNote = String(w.note || '').replace(/^\[Wunschdienst:\s*[^\]]+\]\s*/, '');
+        const opts = SHIFT_TYPES.map(t =>
+          `<option value="${escapeHtml(t)}" ${w.shiftType === t ? 'selected' : ''}>${t ? escapeHtml(t) : '– Kein Wunsch-Dienst –'}</option>`
+        ).join('');
+        return `
+          <div class="wish-slot">
+            <div class="wish-slot-title">Wunsch-Tag #${idx + 1}</div>
+            <div class="row2">
+              <div>
+                <label>Datum</label>
+                <input type="date" class="wish-slot-date" value="${escapeHtml(w.dateIso || '')}">
+              </div>
+              <div>
+                <label>Wunsch-Dienst</label>
+                <select class="wish-slot-shift">${opts}</select>
+              </div>
+              <div>
+                <label>Notiz (optional)</label>
+                <input type="text" class="wish-slot-note" value="${escapeHtml(cleanNote)}" placeholder="z. B. bevorzugt OP-Tag">
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
 
       if (!list.length) {
         container.innerHTML = '<div class="empty">Noch keine Wunschtage in diesem Monat eingetragen.</div>';
@@ -622,12 +752,55 @@
       container.innerHTML = list.map(w => `
         <div class="card">
           <div class="card-info">
-            <strong>${w.name}</strong>: ${w.dateDe}
-            ${w.note ? `<span style="color:#6b7280;font-size:12px;"> (${w.note})</span>` : ''}
+            <strong>${escapeHtml(w.name)}</strong>: ${escapeHtml(w.dateDe)}
+            ${w.shiftType ? `<span class="badge">${escapeHtml(w.shiftType)}</span>` : ''}
+            ${w.note ? `<span style="color:#6b7280;font-size:12px;"> (${escapeHtml(w.note)})</span>` : ''}
           </div>
           ${user && w.name === user ? `<button class="btn btn-danger" style="padding:6px 10px;font-size:12px;" onclick="removeWish('${w.dateIso}', this)">Entfernen</button>` : ''}
         </div>
       `).join('');
+    }
+
+    async function submitShiftWishes(btn) {
+      if (IS_BUSY) return;
+      const user = document.getElementById('userSelect').value;
+      const month = getSelectedMonth();
+      if (!user) return showMsg('Bitte oben zuerst deinen Namen auswählen.', true);
+
+      const dates = Array.from(document.querySelectorAll('.wish-slot-date'));
+      const shifts = Array.from(document.querySelectorAll('.wish-slot-shift'));
+      const notes = Array.from(document.querySelectorAll('.wish-slot-note'));
+      const wishes = [];
+
+      for (let i = 0; i < 3; i++) {
+        const d = dates[i].value.trim();
+        if (d) {
+          wishes.push({
+            dateIso: d,
+            shiftType: shifts[i].value.trim(),
+            note: notes[i].value.trim()
+          });
+        }
+      }
+
+      const targetBtn = btn || document.getElementById('wishSaveAllBtn');
+      const prevText = targetBtn.textContent;
+      IS_BUSY = true;
+      targetBtn.disabled = true;
+      targetBtn.textContent = 'Speichere Wunsch-Tage …';
+      clearMsg();
+      try {
+        const res = await callApi({ action: 'saveShiftWishes', employeeName: user, month: month, wishes: wishes });
+        showMsg(res.message, false);
+        applyResponseData(res);
+      } catch (err) {
+        showMsg(err.message, true);
+      } finally {
+        IS_BUSY = false;
+        targetBtn.disabled = false;
+        targetBtn.textContent = prevText;
+        renderWishes();
+      }
     }
 
     async function submitWish(btn) {
@@ -697,9 +870,9 @@
       if (!user) return showMsg('Bitte oben zuerst deinen Namen auswählen.', true);
 
       const wishWarning = isUserWishDay(user, isoDate)
-        ? '\n\nHinweis: Du hast diesen Tag als Wunschtag (dienstfrei) markiert!'
+        ? '\n\nHinweis: Du hast diesen Tag als Wunschtag markiert!'
         : '';
-      const ok = confirm(`${shiftType} am ${deDate} wirklich FIX für ${user} buchen?${wishWarning}`);
+      const ok = confirm(`${shiftType} am ${deDate} für ${user} buchen?${wishWarning}`);
       if (!ok) return;
 
       IS_BUSY = true;
@@ -717,6 +890,92 @@
         btn.textContent = prevText;
       } finally {
         IS_BUSY = false;
+      }
+    }
+
+    async function handleMultiBook(rowIndex, shiftType, deDate, isoDate, btn) {
+      if (IS_BUSY) return;
+      const user = document.getElementById('userSelect').value;
+      if (!user) return showMsg('Bitte oben zuerst deinen Namen auswählen.', true);
+
+      const wishWarning = isUserWishDay(user, isoDate)
+        ? '\n\nHinweis: Du hast diesen Tag als Wunschtag markiert!'
+        : '';
+      const ok = confirm(`${shiftType} am ${deDate} als Mehrfach-Wunsch für ${user} vormerken? (Finale Entscheidung in der Planung)${wishWarning}`);
+      if (!ok) return;
+
+      IS_BUSY = true;
+      btn.disabled = true;
+      const prevText = btn.textContent;
+      btn.textContent = 'Merke vor …';
+      clearMsg();
+      try {
+        const res = await callApi({
+          action: 'applyMultiBooking',
+          rowIndex: rowIndex,
+          employeeName: user,
+          note: 'Mehrfachbelegung über Team-UI'
+        });
+        showMsg(res.message, false);
+        applyResponseData(res);
+      } catch (err) {
+        showMsg(err.message, true);
+        btn.disabled = false;
+        btn.textContent = prevText;
+      } finally {
+        IS_BUSY = false;
+      }
+    }
+
+    function openCorrectDialog(rowIndex, shiftType, deDate, currentAssigned) {
+      document.getElementById('corrRowIndex').value = rowIndex;
+      document.getElementById('corrMeta').textContent = `${shiftType} am ${deDate} (aktuell: ${currentAssigned || '–'})`;
+      const sel = document.getElementById('corrStaff');
+      if (currentAssigned && Array.from(sel.options).some(o => o.value === currentAssigned)) {
+        sel.value = currentAssigned;
+      }
+      document.getElementById('corrReason').value = '';
+      document.getElementById('corrFix').checked = true;
+      document.getElementById('correctDialog').showModal();
+    }
+
+    function closeCorrectDialog() {
+      document.getElementById('correctDialog').close();
+    }
+
+    async function submitCorrection() {
+      if (IS_BUSY) return;
+      const actor = document.getElementById('userSelect').value;
+      const rowIndex = Number(document.getElementById('corrRowIndex').value);
+      const newEmployeeName = document.getElementById('corrStaff').value;
+      const reason = document.getElementById('corrReason').value.trim();
+      const setFix = document.getElementById('corrFix').checked;
+      if (!newEmployeeName) return showMsg('Bitte einen Ziel-Mitarbeiter wählen.', true);
+
+      const btn = document.getElementById('corrSaveBtn');
+      const prevText = btn.textContent;
+      IS_BUSY = true;
+      btn.disabled = true;
+      btn.textContent = 'Speichere …';
+      clearMsg();
+      try {
+        const res = await callApi({
+          action: 'correctBooking',
+          rowIndex: rowIndex,
+          actorName: actor,
+          newEmployeeName: newEmployeeName,
+          reason: reason,
+          setFix: setFix
+        });
+        closeCorrectDialog();
+        showMsg(res.message, false);
+        applyResponseData(res);
+      } catch (err) {
+        showMsg(err.message, true);
+      } finally {
+        IS_BUSY = false;
+        btn.disabled = false;
+        btn.textContent = prevText;
       }
     }
 
