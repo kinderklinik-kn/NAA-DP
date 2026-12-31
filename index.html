@@ -35,6 +35,7 @@
       padding: 9px 14px; border: none; border-radius: 8px; font-weight: 600; font-size: 13px;
       cursor: pointer; background: #1F4E78; color: #fff; white-space: nowrap;
     }
+    .btn-sm { padding: 7px 11px; font-size: 12px; }
     .btn-secondary { background: #eef2f7; color: #1F4E78; }
     .btn-warn { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; }
     .btn-danger { background: #fee2e2; color: #991b1b; }
@@ -53,7 +54,14 @@
     .wish-slot {
       border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; background: #fafafa;
     }
-    .wish-slot-title { font-size: 12px; font-weight: 700; color: #5b21b6; margin-bottom: 6px; }
+    .wish-slot.free-slot { border-color: #ddd6fe; background: #faf5ff; }
+    .wish-slot-head {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+      margin-bottom: 6px;
+    }
+    .wish-slot-title { font-size: 12px; font-weight: 700; color: #5b21b6; }
+    .wish-slot-actions { display: flex; gap: 6px; align-items: center; }
+    .section-heading { font-size: 15px; font-weight: 700; color: #1F4E78; margin: 16px 0 8px; }
 
     /* Kalender */
     .cal-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: #4b5563; margin-bottom: 10px; align-items: center; }
@@ -208,28 +216,19 @@
       <div id="tab-wish" class="section">
         <div id="wishQuotaBox" class="quota-box">Wunsch-Dienst: – / 3 · Wunsch-Frei: – / 3</div>
 
+        <div class="section-heading" style="margin-top:0;">Wunsch-Dienst-Tage (bis zu 3 pro Monat)</div>
         <div id="wishSlotsEditor"></div>
-        <button id="wishSaveAllBtn" class="btn" style="width:100%;margin-bottom:14px;" onclick="submitShiftWishes(this)">
+        <button id="wishSaveAllBtn" class="btn" style="width:100%;margin-bottom:18px;" onclick="submitShiftWishes(this)">
           Bis zu 3 Wunsch-Tage (mit Wunsch-Dienst) speichern
         </button>
 
-        <details style="margin-bottom:12px;">
-          <summary style="cursor:pointer;font-size:13px;font-weight:600;color:#4b5563;">Wunsch-Frei-Tag einzeln ergänzen</summary>
-          <div class="row2" style="margin-top:10px;">
-            <div>
-              <label for="wishDate">Wunsch-Frei (Datum)</label>
-              <input type="date" id="wishDate">
-            </div>
-            <div>
-              <label for="wishNote">Notiz (optional)</label>
-              <input type="text" id="wishNote" placeholder="z. B. Familienfeier, privat verplant">
-            </div>
-          </div>
-          <button id="wishSaveBtn" class="btn btn-secondary" style="width:100%;" onclick="submitWish(this)">Wunsch-Frei speichern</button>
-        </details>
-
         <hr style="border:none;border-top:1px solid #e5e7eb;margin:18px 0 12px;">
-        <label>Deine Wunsch-Frei-Tage im gewählten Monat</label>
+        <div class="section-heading">Wunsch-Frei-Tage (bis zu 3 pro Monat)</div>
+        <div id="freeWishSlotsEditor"></div>
+        <button id="freeWishSaveAllBtn" class="btn btn-secondary" style="width:100%;margin-bottom:14px;" onclick="submitFreeWishes(this)">
+          Bis zu 3 Wunsch-Frei-Tage speichern
+        </button>
+
         <div id="wishList"><div class="empty">–</div></div>
       </div>
     </div>
@@ -257,7 +256,7 @@
 
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbxzv1TDXtZF1NLQCGIwzPAg-jdsE7dFDE8eyWkqP0CZ-eZw44wlq_f9f6fNGBwPj09kxw/exec';
-    const SESSION_CACHE_KEY = 'naa_data_cache_v4';
+    const SESSION_CACHE_KEY = 'naa_data_cache_v6';
     const SESSION_CACHE_MS = 30000;
     const SHIFT_TYPES = ['', 'Früh', 'Zwischendienst', 'OP-Tag', 'Spät', 'Spät S1', 'Nacht'];
 
@@ -702,32 +701,41 @@
       const month = getSelectedMonth();
       const maxW = APP_DATA.maxWishesPerMonth || 3;
       const quotaBox = document.getElementById('wishQuotaBox');
-      const saveSingleBtn = document.getElementById('wishSaveBtn');
-      const saveAllBtn = document.getElementById('wishSaveAllBtn');
-      const editor = document.getElementById('wishSlotsEditor');
+      const saveShiftBtn = document.getElementById('wishSaveAllBtn');
+      const saveFreeBtn = document.getElementById('freeWishSaveAllBtn');
+      const shiftEditor = document.getElementById('wishSlotsEditor');
+      const freeEditor = document.getElementById('freeWishSlotsEditor');
       const container = document.getElementById('wishList');
 
       const allUserMonth = user
         ? (APP_DATA.wishes || []).filter(w => w.name === user && w.month === month)
         : [];
-      const freeWishes = allUserMonth.filter(w => !w.shiftType);
+      const freeWishes = allUserMonth.filter(w => !w.shiftType).slice(0, maxW);
       const shiftWishes = allUserMonth.filter(w => Boolean(w.shiftType)).slice(0, maxW);
 
       quotaBox.textContent = user
         ? `Wunsch-Dienst in ${month}: ${shiftWishes.length} / ${maxW} · Wunsch-Frei: ${freeWishes.length} / ${maxW}`
         : `Bitte oben deinen Namen wählen (Limit: je ${maxW} pro Monat)`;
-      saveSingleBtn.disabled = !user || freeWishes.length >= maxW;
-      saveAllBtn.disabled = !user;
+      saveShiftBtn.disabled = !user;
+      saveFreeBtn.disabled = !user;
 
-      editor.innerHTML = [0, 1, 2].map(idx => {
+      // 1) Wunsch-Dienst-Slots mit Einzel-Speichern/Update + Löschen
+      shiftEditor.innerHTML = [0, 1, 2].map(idx => {
         const w = shiftWishes[idx] || {};
         const cleanNote = String(w.note || '').replace(/^\[Wunschdienst:\s*[^\]]+\]\s*/, '');
         const opts = SHIFT_TYPES.map(t =>
           `<option value="${escapeHtml(t)}" ${w.shiftType === t ? 'selected' : ''}>${t ? escapeHtml(t) : '– Wunsch-Dienst wählen –'}</option>`
         ).join('');
+        const hasExisting = Boolean(w.dateIso);
         return `
-          <div class="wish-slot">
-            <div class="wish-slot-title">Wunsch-Dienst #${idx + 1}</div>
+          <div class="wish-slot" data-old-date="${escapeHtml(w.dateIso || '')}">
+            <div class="wish-slot-head">
+              <div class="wish-slot-title">Wunsch-Dienst #${idx + 1}</div>
+              <div class="wish-slot-actions">
+                <button type="button" class="btn btn-sm" ${!user ? 'disabled' : ''} onclick="saveSingleWish('shift', ${idx}, this)">${hasExisting ? 'Update' : 'Speichern'}</button>
+                <button type="button" class="btn btn-sm btn-danger" ${(!user || !hasExisting) ? 'disabled' : ''} onclick="clearWishSlot('shift', ${idx}, this)">Löschen</button>
+              </div>
+            </div>
             <div class="row2">
               <div>
                 <label>Datum</label>
@@ -746,6 +754,33 @@
         `;
       }).join('');
 
+      // 2) Wunsch-Frei-Slots mit Einzel-Speichern/Update + Löschen
+      freeEditor.innerHTML = [0, 1, 2].map(idx => {
+        const w = freeWishes[idx] || {};
+        const hasExisting = Boolean(w.dateIso);
+        return `
+          <div class="wish-slot free-slot" data-old-date="${escapeHtml(w.dateIso || '')}">
+            <div class="wish-slot-head">
+              <div class="wish-slot-title">Wunsch-Frei #${idx + 1}</div>
+              <div class="wish-slot-actions">
+                <button type="button" class="btn btn-sm btn-secondary" ${!user ? 'disabled' : ''} onclick="saveSingleWish('free', ${idx}, this)">${hasExisting ? 'Update' : 'Speichern'}</button>
+                <button type="button" class="btn btn-sm btn-danger" ${(!user || !hasExisting) ? 'disabled' : ''} onclick="clearWishSlot('free', ${idx}, this)">Löschen</button>
+              </div>
+            </div>
+            <div class="row2">
+              <div>
+                <label>Datum</label>
+                <input type="date" class="free-slot-date" value="${escapeHtml(w.dateIso || '')}">
+              </div>
+              <div>
+                <label>Notiz (optional)</label>
+                <input type="text" class="free-slot-note" value="${escapeHtml(w.note || '')}" placeholder="z. B. Familienfeier, privat verplant">
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
       const list = (APP_DATA.wishes || []).filter(w => (!user || w.name === user) && w.month === month && !w.shiftType);
       if (!list.length) {
         container.innerHTML = '<div class="empty">Noch keine Wunsch-Frei-Tage in diesem Monat eingetragen.</div>';
@@ -758,9 +793,135 @@
             <span class="badge" style="background:#ede9fe;color:#5b21b6;">Wunsch-Frei</span>
             ${w.note ? `<span style="color:#6b7280;font-size:12px;"> (${escapeHtml(w.note)})</span>` : ''}
           </div>
-          ${user && w.name === user ? `<button class="btn btn-danger" style="padding:6px 10px;font-size:12px;" onclick="removeWish('${w.dateIso}', this)">Entfernen</button>` : ''}
+          ${user && w.name === user ? `<button class="btn btn-danger" style="padding:6px 10px;font-size:12px;" onclick="removeWish('${w.dateIso}', 'free', this)">Entfernen</button>` : ''}
         </div>
       `).join('');
+    }
+
+    async function saveSingleWish(kind, idx, btn) {
+      if (IS_BUSY) return;
+      const user = document.getElementById('userSelect').value;
+      const month = getSelectedMonth();
+      if (!user) return showMsg('Bitte oben zuerst deinen Namen auswählen.', true);
+
+      const isShift = (kind === 'shift');
+      const slotEl = document.querySelectorAll(isShift ? '#wishSlotsEditor .wish-slot' : '#freeWishSlotsEditor .wish-slot')[idx];
+      if (!slotEl) return;
+
+      const oldDateIso = (slotEl.getAttribute('data-old-date') || '').trim();
+      const dateIso = slotEl.querySelector(isShift ? '.wish-slot-date' : '.free-slot-date').value.trim();
+      const note = slotEl.querySelector(isShift ? '.wish-slot-note' : '.free-slot-note').value.trim();
+      const shiftType = isShift ? slotEl.querySelector('.wish-slot-shift').value.trim() : '';
+
+      if (!dateIso) return showMsg('Bitte zuerst ein Datum für diesen Eintrag wählen.', true);
+
+      const prevText = btn ? btn.textContent : '';
+      IS_BUSY = true;
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Speichere …';
+      }
+      clearMsg();
+      try {
+        const res = await callApi({
+          action: 'upsertWish',
+          employeeName: user,
+          month: month,
+          wishKind: kind,
+          oldDateIso: oldDateIso,
+          dateIso: dateIso,
+          shiftType: shiftType,
+          note: note
+        });
+        showMsg(res.message, false);
+        applyResponseData(res);
+      } catch (err) {
+        showMsg(err.message, true);
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = prevText;
+        }
+      } finally {
+        IS_BUSY = false;
+      }
+    }
+
+    async function clearWishSlot(kind, idx, btn) {
+      if (IS_BUSY) return;
+      const user = document.getElementById('userSelect').value;
+      if (!user) return showMsg('Bitte oben zuerst deinen Namen auswählen.', true);
+
+      const isShift = (kind === 'shift');
+      const slotEl = document.querySelectorAll(isShift ? '#wishSlotsEditor .wish-slot' : '#freeWishSlotsEditor .wish-slot')[idx];
+      if (!slotEl) return;
+
+      const oldDateIso = (slotEl.getAttribute('data-old-date') || '').trim();
+      const currentDateIso = slotEl.querySelector(isShift ? '.wish-slot-date' : '.free-slot-date').value.trim();
+      const targetDate = oldDateIso || currentDateIso;
+
+      if (!targetDate) {
+        slotEl.querySelector(isShift ? '.wish-slot-date' : '.free-slot-date').value = '';
+        slotEl.querySelector(isShift ? '.wish-slot-note' : '.free-slot-note').value = '';
+        if (isShift) slotEl.querySelector('.wish-slot-shift').value = '';
+        return;
+      }
+
+      if (!confirm(`${isShift ? 'Wunsch-Dienst' : 'Wunsch-Frei'} am ${targetDate} wirklich löschen?`)) return;
+      await removeWish(targetDate, kind, btn);
+    }
+
+    async function submitFreeWishes(btn) {
+      if (IS_BUSY) return;
+      const user = document.getElementById('userSelect').value;
+      const month = getSelectedMonth();
+      if (!user) return showMsg('Bitte oben zuerst deinen Namen auswählen.', true);
+
+      const dates = Array.from(document.querySelectorAll('.free-slot-date'));
+      const notes = Array.from(document.querySelectorAll('.free-slot-note'));
+      const wishes = [];
+      const collisions = [];
+
+      const shiftDates = new Set(
+        (APP_DATA.wishes || [])
+          .filter(w => w.name === user && w.month === month && Boolean(w.shiftType))
+          .map(w => w.dateIso)
+      );
+
+      for (let i = 0; i < 3; i++) {
+        const d = dates[i].value.trim();
+        if (d) {
+          wishes.push({ dateIso: d, note: notes[i].value.trim() });
+          if (shiftDates.has(d)) collisions.push(d);
+        }
+      }
+
+      if (collisions.length) {
+        const ok = confirm(
+          'Hinweis: Für folgende Wunsch-Frei-Tage liegt bereits ein Wunsch-Dienst vor:\n' +
+          collisions.join(', ') +
+          '\n\nTrotzdem speichern?'
+        );
+        if (!ok) return;
+      }
+
+      const targetBtn = btn || document.getElementById('freeWishSaveAllBtn');
+      const prevText = targetBtn.textContent;
+      IS_BUSY = true;
+      targetBtn.disabled = true;
+      targetBtn.textContent = 'Speichere Wunsch-Frei-Tage …';
+      clearMsg();
+      try {
+        const res = await callApi({ action: 'saveFreeWishes', employeeName: user, month: month, wishes: wishes });
+        showMsg(res.message, false);
+        applyResponseData(res);
+      } catch (err) {
+        showMsg(err.message, true);
+      } finally {
+        IS_BUSY = false;
+        targetBtn.disabled = false;
+        targetBtn.textContent = prevText;
+        renderWishes();
+      }
     }
 
     async function submitShiftWishes(btn) {
@@ -816,41 +977,7 @@
       }
     }
 
-    async function submitWish(btn) {
-      if (IS_BUSY) return;
-      const user = document.getElementById('userSelect').value;
-      const dateIso = document.getElementById('wishDate').value;
-      const note = document.getElementById('wishNote').value.trim();
-      if (!user) return showMsg('Bitte oben zuerst deinen Namen auswählen.', true);
-      if (!dateIso) return showMsg('Bitte ein gültiges Datum wählen.', true);
-
-      const targetBtn = btn || document.getElementById('wishSaveBtn');
-      const prevText = targetBtn ? targetBtn.textContent : '';
-      IS_BUSY = true;
-      if (targetBtn) {
-        targetBtn.disabled = true;
-        targetBtn.textContent = 'Speichere Wunsch-Frei …';
-      }
-      clearMsg();
-      try {
-        const res = await callApi({ action: 'addWish', employeeName: user, dateIso: dateIso, note: note });
-        showMsg(res.message, false);
-        document.getElementById('wishDate').value = '';
-        document.getElementById('wishNote').value = '';
-        applyResponseData(res);
-      } catch (err) {
-        showMsg(err.message, true);
-      } finally {
-        IS_BUSY = false;
-        if (targetBtn) {
-          targetBtn.disabled = false;
-          targetBtn.textContent = prevText;
-        }
-        renderWishes();
-      }
-    }
-
-    async function removeWish(dateIso, btn) {
+    async function removeWish(dateIso, wishKind, btn) {
       if (IS_BUSY) return;
       const user = document.getElementById('userSelect').value;
       if (!user) return showMsg('Bitte oben zuerst deinen Namen auswählen.', true);
@@ -859,11 +986,11 @@
       IS_BUSY = true;
       if (btn) {
         btn.disabled = true;
-        btn.textContent = 'Entferne …';
+        btn.textContent = 'Lösche …';
       }
       clearMsg();
       try {
-        const res = await callApi({ action: 'deleteWish', employeeName: user, dateIso: dateIso });
+        const res = await callApi({ action: 'deleteWish', employeeName: user, dateIso: dateIso, wishKind: wishKind || '' });
         showMsg(res.message, false);
         applyResponseData(res);
       } catch (err) {
