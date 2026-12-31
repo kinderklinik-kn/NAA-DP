@@ -177,7 +177,7 @@
         </div>
         <label for="vacNote">Notiz (optional)</label>
         <input type="text" id="vacNote" placeholder="z. B. Winterurlaub">
-        <button class="btn" style="width:100%;" onclick="submitVacation()">Urlaub speichern</button>
+        <button id="vacSaveBtn" class="btn" style="width:100%;" onclick="submitVacation(this)">Urlaub speichern</button>
         <hr style="border:none;border-top:1px solid #e5e7eb;margin:18px 0 12px;">
         <label>Eingetragene Urlaube</label>
         <div id="vacList"><div class="empty">–</div></div>
@@ -195,7 +195,7 @@
             <input type="text" id="wishNote" placeholder="z. B. Familienfeier, privat verplant">
           </div>
         </div>
-        <button id="wishSaveBtn" class="btn" style="width:100%;" onclick="submitWish()">Wunschtag speichern</button>
+        <button id="wishSaveBtn" class="btn" style="width:100%;" onclick="submitWish(this)">Wunschtag speichern</button>
         <hr style="border:none;border-top:1px solid #e5e7eb;margin:18px 0 12px;">
         <label>Deine Wunschtage im gewählten Monat</label>
         <div id="wishList"><div class="empty">–</div></div>
@@ -210,7 +210,7 @@
 
     let APP_DATA = { staff: [], staffMeta: [], allShifts: [], vacations: [], wishes: [], maxWishesPerMonth: 3 };
     let CURRENT_PIN = localStorage.getItem('naa_pin') || '';
-    let IS_LOGGING_IN = false;
+    let IS_BUSY = false;
 
     function showMsg(text, isError) {
       const box = document.getElementById('messageBox');
@@ -242,7 +242,7 @@
       } catch (_) {}
     }
 
-    async function callApi(payload, timeoutMs = 20000) {
+    async function callApi(payload, timeoutMs = 45000) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
@@ -263,7 +263,7 @@
         return json;
       } catch (err) {
         if (err && err.name === 'AbortError') {
-          throw new Error('Zeitüberschreitung beim Server – bitte erneut versuchen.');
+          throw new Error('Server antwortet verzögert. Bitte kurz warten und prüfen, ob der Eintrag bereits sichtbar ist.');
         }
         throw err;
       } finally {
@@ -271,14 +271,36 @@
       }
     }
 
+    function applyResponseData(res) {
+      if (res && res.data) {
+        writeSessionCache(res.data);
+        onDataLoaded(res.data);
+        return;
+      }
+      if (res && res.delta) {
+        if (Array.isArray(res.delta.vacations)) {
+          APP_DATA.vacations = res.delta.vacations;
+        }
+        if (Array.isArray(res.delta.wishes)) {
+          APP_DATA.wishes = res.delta.wishes;
+        }
+        if (res.delta.shift && Array.isArray(APP_DATA.allShifts)) {
+          const idx = APP_DATA.allShifts.findIndex(s => s.rowIndex === res.delta.shift.rowIndex);
+          if (idx >= 0) APP_DATA.allShifts[idx] = res.delta.shift;
+        }
+        writeSessionCache(APP_DATA);
+        renderAll();
+      }
+    }
+
     async function login() {
-      if (IS_LOGGING_IN) return;
+      if (IS_BUSY) return;
       const input = document.getElementById('pinInput');
       const btn = document.getElementById('loginBtn');
       const pin = input.value.trim();
       if (!pin) return showMsg('Bitte Team-PIN eingeben.', true);
 
-      IS_LOGGING_IN = true;
+      IS_BUSY = true;
       btn.disabled = true;
       const prevLabel = btn.textContent;
       btn.textContent = 'Prüfe PIN & lade Plan …';
@@ -298,7 +320,7 @@
         input.focus();
         input.select();
       } finally {
-        IS_LOGGING_IN = false;
+        IS_BUSY = false;
         btn.disabled = false;
         btn.textContent = prevLabel;
       }
@@ -349,7 +371,7 @@
     }
 
     function onDataLoaded(data) {
-      APP_DATA = data;
+      APP_DATA = Object.assign({ wishes: [], maxWishesPerMonth: 3 }, data);
       document.getElementById('loginBox').style.display = 'none';
       document.getElementById('appBox').style.display = 'block';
       document.getElementById('logoutBtn').style.display = 'inline-block';
@@ -582,7 +604,7 @@
       quotaBox.textContent = user
         ? `Wunschtage in ${month} für ${user}: ${usedForUser} / ${maxW} genutzt`
         : `Bitte oben deinen Namen wählen (Limit: ${maxW} Wunschtage pro Monat)`;
-      saveBtn.disabled = !user || usedForUser >= maxW;
+      saveBtn.disabled = !user || usedForUser >= maxW || IS_BUSY;
 
       if (!list.length) {
         container.innerHTML = '<div class="empty">Noch keine Wunschtage in diesem Monat eingetragen.</div>';
@@ -594,43 +616,74 @@
             <strong>${w.name}</strong>: ${w.dateDe}
             ${w.note ? `<span style="color:#6b7280;font-size:12px;"> (${w.note})</span>` : ''}
           </div>
-          ${user && w.name === user ? `<button class="btn btn-danger" style="padding:6px 10px;font-size:12px;" onclick="removeWish('${w.dateIso}')">Entfernen</button>` : ''}
+          ${user && w.name === user ? `<button class="btn btn-danger" style="padding:6px 10px;font-size:12px;" onclick="removeWish('${w.dateIso}', this)">Entfernen</button>` : ''}
         </div>
       `).join('');
     }
 
-    async function submitWish() {
+    async function submitWish(btn) {
+      if (IS_BUSY) return;
       const user = document.getElementById('userSelect').value;
       const dateIso = document.getElementById('wishDate').value;
       const note = document.getElementById('wishNote').value.trim();
+      if (!user) return showMsg('Bitte oben zuerst deinen Namen auswählen.', true);
+      if (!dateIso) return showMsg('Bitte ein gültiges Datum wählen.', true);
+
+      const targetBtn = btn || document.getElementById('wishSaveBtn');
+      const prevText = targetBtn ? targetBtn.textContent : '';
+      IS_BUSY = true;
+      if (targetBtn) {
+        targetBtn.disabled = true;
+        targetBtn.textContent = 'Speichere Wunschtag …';
+      }
       clearMsg();
       try {
         const res = await callApi({ action: 'addWish', employeeName: user, dateIso: dateIso, note: note });
-        writeSessionCache(res.data);
         showMsg(res.message, false);
         document.getElementById('wishDate').value = '';
         document.getElementById('wishNote').value = '';
-        onDataLoaded(res.data);
+        applyResponseData(res);
       } catch (err) {
         showMsg(err.message, true);
+      } finally {
+        IS_BUSY = false;
+        if (targetBtn) {
+          targetBtn.disabled = false;
+          targetBtn.textContent = prevText;
+        }
+        renderWishes();
       }
     }
 
-    async function removeWish(dateIso) {
+    async function removeWish(dateIso, btn) {
+      if (IS_BUSY) return;
       const user = document.getElementById('userSelect').value;
       if (!user) return showMsg('Bitte oben zuerst deinen Namen auswählen.', true);
+
+      const prevText = btn ? btn.textContent : '';
+      IS_BUSY = true;
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Entferne …';
+      }
       clearMsg();
       try {
         const res = await callApi({ action: 'deleteWish', employeeName: user, dateIso: dateIso });
-        writeSessionCache(res.data);
         showMsg(res.message, false);
-        onDataLoaded(res.data);
+        applyResponseData(res);
       } catch (err) {
         showMsg(err.message, true);
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = prevText;
+        }
+      } finally {
+        IS_BUSY = false;
       }
     }
 
     async function handleBook(rowIndex, shiftType, deDate, isoDate, btn) {
+      if (IS_BUSY) return;
       const user = document.getElementById('userSelect').value;
       if (!user) return showMsg('Bitte oben zuerst deinen Namen auswählen.', true);
 
@@ -640,38 +693,56 @@
       const ok = confirm(`${shiftType} am ${deDate} wirklich FIX für ${user} buchen?${wishWarning}`);
       if (!ok) return;
 
+      IS_BUSY = true;
       btn.disabled = true;
       const prevText = btn.textContent;
       btn.textContent = 'Prüfe …';
       clearMsg();
       try {
         const res = await callApi({ action: 'book', rowIndex: rowIndex, employeeName: user });
-        writeSessionCache(res.data);
         showMsg(res.message, false);
-        onDataLoaded(res.data);
+        applyResponseData(res);
       } catch (err) {
         showMsg(err.message, true);
         btn.disabled = false;
         btn.textContent = prevText;
+      } finally {
+        IS_BUSY = false;
       }
     }
 
-    async function submitVacation() {
+    async function submitVacation(btn) {
+      if (IS_BUSY) return;
       const user = document.getElementById('userSelect').value;
       const fromIso = document.getElementById('vacFrom').value;
       const toIso = document.getElementById('vacTo').value;
       const note = document.getElementById('vacNote').value.trim();
+      if (!user) return showMsg('Bitte oben zuerst deinen Namen auswählen.', true);
+      if (!fromIso || !toIso) return showMsg('Bitte Start- und Enddatum angeben.', true);
+
+      const targetBtn = btn || document.getElementById('vacSaveBtn');
+      const prevText = targetBtn ? targetBtn.textContent : '';
+      IS_BUSY = true;
+      if (targetBtn) {
+        targetBtn.disabled = true;
+        targetBtn.textContent = 'Speichere Urlaub …';
+      }
       clearMsg();
       try {
         const res = await callApi({ action: 'vacation', employeeName: user, fromIso: fromIso, toIso: toIso, note: note });
-        writeSessionCache(res.data);
         showMsg(res.message, false);
         document.getElementById('vacFrom').value = '';
         document.getElementById('vacTo').value = '';
         document.getElementById('vacNote').value = '';
-        onDataLoaded(res.data);
+        applyResponseData(res);
       } catch (err) {
         showMsg(err.message, true);
+      } finally {
+        IS_BUSY = false;
+        if (targetBtn) {
+          targetBtn.disabled = false;
+          targetBtn.textContent = prevText;
+        }
       }
     }
 
