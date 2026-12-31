@@ -33,6 +33,7 @@
       cursor: pointer; background: #1F4E78; color: #fff; white-space: nowrap;
     }
     .btn-secondary { background: #eef2f7; color: #1F4E78; }
+    .btn-danger { background: #fee2e2; color: #991b1b; }
     .btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .msg { padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-bottom: 14px; display: none; }
     .msg.ok { display: block; background: #E2EFDA; color: #375623; border: 1px solid #c6e0b4; }
@@ -41,6 +42,10 @@
     .row2 { display: flex; flex-wrap: wrap; gap: 10px; }
     .row2 > div { flex: 1; min-width: 210px; }
     .topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .quota-box {
+      padding: 10px 12px; border-radius: 8px; background: #f3e8ff; color: #5b21b6;
+      border: 1px solid #d8b4fe; font-size: 13px; font-weight: 600; margin-bottom: 12px;
+    }
 
     /* Kalender */
     .cal-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: #4b5563; margin-bottom: 10px; align-items: center; }
@@ -48,6 +53,7 @@
     .dot.open { background: #dc2626; }
     .dot.fix { background: #16a34a; }
     .dot.vac { background: #d97706; }
+    .dot.wish { background: #7c3aed; }
     .dot.lock { background: #6b7280; }
     .cal-wrap { overflow-x: auto; }
     .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(118px, 1fr)); gap: 6px; }
@@ -56,8 +62,10 @@
     .day-cell.empty-cell { background: transparent; border-color: transparent; min-height: 0; }
     .day-cell.weekend { background: #f8fafc; }
     .day-cell.is-vac { border-color: #f59e0b; background: #fffbeb; }
-    .day-top { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 700; color: #111827; margin-bottom: 2px; }
+    .day-cell.is-wish { border-style: dashed; border-color: #7c3aed; background: #faf5ff; }
+    .day-top { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 700; color: #111827; margin-bottom: 2px; gap: 4px; }
     .vac-tag { font-size: 10px; background: #fef3c7; color: #92400e; padding: 1px 5px; border-radius: 999px; }
+    .wish-tag { font-size: 10px; background: #ede9fe; color: #5b21b6; padding: 1px 5px; border-radius: 999px; }
     .slot-btn {
       width: 100%; text-align: left; border: 1px solid #fecaca; background: #fef2f2; color: #991b1b;
       border-radius: 6px; padding: 4px 6px; font-size: 11px; font-weight: 600; cursor: pointer;
@@ -118,6 +126,7 @@
         <button class="tab-btn" onclick="switchTab('list', this)">Offene Liste</button>
         <button class="tab-btn" onclick="switchTab('mine', this)">Meine Dienste</button>
         <button class="tab-btn" onclick="switchTab('vac', this)">Urlaub</button>
+        <button class="tab-btn" onclick="switchTab('wish', this)">Wunschtage</button>
       </div>
 
       <div id="tab-cal" class="section active">
@@ -125,6 +134,7 @@
           <span><i class="dot open"></i> Offen (klickbar)</span>
           <span><i class="dot fix"></i> FIX besetzt</span>
           <span><i class="dot vac"></i> Dein Urlaub</span>
+          <span><i class="dot wish"></i> Dein Wunschtag</span>
           <span><i class="dot lock"></i> Gesperrt / Funktion</span>
           <span id="monthDeadlineInfo" style="margin-left:auto;font-weight:600;color:#1F4E78;"></span>
         </div>
@@ -172,16 +182,33 @@
         <label>Eingetragene Urlaube</label>
         <div id="vacList"><div class="empty">–</div></div>
       </div>
+
+      <div id="tab-wish" class="section">
+        <div id="wishQuotaBox" class="quota-box">Wunschtage im gewählten Monat: – / 3</div>
+        <div class="row2">
+          <div>
+            <label for="wishDate">Wunschtag (Datum)</label>
+            <input type="date" id="wishDate">
+          </div>
+          <div>
+            <label for="wishNote">Notiz (optional)</label>
+            <input type="text" id="wishNote" placeholder="z. B. Familienfeier, privat verplant">
+          </div>
+        </div>
+        <button id="wishSaveBtn" class="btn" style="width:100%;" onclick="submitWish()">Wunschtag speichern</button>
+        <hr style="border:none;border-top:1px solid #e5e7eb;margin:18px 0 12px;">
+        <label>Deine Wunschtage im gewählten Monat</label>
+        <div id="wishList"><div class="empty">–</div></div>
+      </div>
     </div>
   </div>
 
   <script>
-    // HIER eure Apps-Script /exec-URL eintragen:
     const API_URL = 'https://script.google.com/macros/s/AKfycbxzv1TDXtZF1NLQCGIwzPAg-jdsE7dFDE8eyWkqP0CZ-eZw44wlq_f9f6fNGBwPj09kxw/exec';
-    const SESSION_CACHE_KEY = 'naa_data_cache_v1';
+    const SESSION_CACHE_KEY = 'naa_data_cache_v2';
     const SESSION_CACHE_MS = 30000;
 
-    let APP_DATA = { staff: [], staffMeta: [], allShifts: [], vacations: [] };
+    let APP_DATA = { staff: [], staffMeta: [], allShifts: [], vacations: [], wishes: [], maxWishesPerMonth: 3 };
     let CURRENT_PIN = localStorage.getItem('naa_pin') || '';
     let IS_LOGGING_IN = false;
 
@@ -365,12 +392,18 @@
       return (APP_DATA.vacations || []).some(v => v.name === user && isoDate >= v.fromIso && isoDate <= v.toIso);
     }
 
+    function isUserWishDay(user, isoDate) {
+      if (!user) return false;
+      return (APP_DATA.wishes || []).some(w => w.name === user && w.dateIso === isoDate);
+    }
+
     function renderAll() {
       populateMonths();
       renderCalendar();
       renderOpenList();
       renderMine();
       renderVacs();
+      renderWishes();
     }
 
     function renderCalendar() {
@@ -406,6 +439,7 @@
         const dObj = new Date(year, monthIdx, day);
         const isWeekend = dObj.getDay() === 0 || dObj.getDay() === 6;
         const onVac = isUserOnVacation(user, iso);
+        const onWish = isUserWishDay(user, iso);
         const shifts = byDate[iso] || [];
 
         const slotsHtml = shifts.map(s => {
@@ -428,20 +462,25 @@
           }
           if (s.isReopened) {
             const label = s.assigned ? `↻ ${s.shiftType} (${s.assigned})` : `↻ ${s.shiftType}`;
-            return `<button class="slot-reopen" title="Zur Übernahme freigegeben" onclick="handleBook(${s.rowIndex}, '${s.shiftType}', '${s.deDate}', this)">${label}</button>`;
+            return `<button class="slot-reopen" title="Zur Übernahme freigegeben" onclick="handleBook(${s.rowIndex}, '${s.shiftType}', '${s.deDate}', '${s.isoDate}', this)">${label}</button>`;
           }
           if (s.isBookable) {
-            return `<button class="slot-btn" title="${s.shiftType} FIX buchen" onclick="handleBook(${s.rowIndex}, '${s.shiftType}', '${s.deDate}', this)">+ ${s.shiftType}</button>`;
+            return `<button class="slot-btn" title="${s.shiftType} FIX buchen" onclick="handleBook(${s.rowIndex}, '${s.shiftType}', '${s.deDate}', '${s.isoDate}', this)">+ ${s.shiftType}</button>`;
           }
           const isMine = user && s.assigned === user;
           return `<div class="slot-fix ${isMine ? 'mine' : ''}" title="${s.shiftType}: ${s.assigned}"><b>${s.shiftType}:</b> ${s.assigned}</div>`;
         }).join('');
 
+        const badges = [
+          onVac ? '<span class="vac-tag">Urlaub</span>' : '',
+          onWish ? '<span class="wish-tag">Wunsch</span>' : ''
+        ].join('');
+
         cells.push(`
-          <div class="day-cell ${isWeekend ? 'weekend' : ''} ${onVac ? 'is-vac' : ''}">
+          <div class="day-cell ${isWeekend ? 'weekend' : ''} ${onVac ? 'is-vac' : ''} ${onWish ? 'is-wish' : ''}">
             <div class="day-top">
               <span>${day}.</span>
-              ${onVac ? '<span class="vac-tag">Urlaub</span>' : ''}
+              <div>${badges}</div>
             </div>
             ${slotsHtml}
           </div>
@@ -479,9 +518,10 @@
           <div class="card-info">
             <strong>${s.weekday}, ${s.deDate}</strong>
             <span class="badge">${s.shiftType}</span>
+            ${isUserWishDay(user, s.isoDate) ? '<span class="badge" style="background:#ede9fe;color:#5b21b6;">Wunschtag</span>' : ''}
             ${s.isReopened ? '<span class="badge" style="background:#ffedd5;color:#9a3412;">Übernahme</span>' : ''}
           </div>
-          <button class="btn" onclick="handleBook(${s.rowIndex}, '${s.shiftType}', '${s.deDate}', this)">${s.isReopened ? 'Übernehmen' : 'FIX buchen'}</button>
+          <button class="btn" onclick="handleBook(${s.rowIndex}, '${s.shiftType}', '${s.deDate}', '${s.isoDate}', this)">${s.isReopened ? 'Übernehmen' : 'FIX buchen'}</button>
         </div>
       `).join('');
     }
@@ -528,10 +568,76 @@
       `).join('');
     }
 
-    async function handleBook(rowIndex, shiftType, deDate, btn) {
+    function renderWishes() {
+      const user = document.getElementById('userSelect').value;
+      const month = getSelectedMonth();
+      const maxW = APP_DATA.maxWishesPerMonth || 3;
+      const quotaBox = document.getElementById('wishQuotaBox');
+      const saveBtn = document.getElementById('wishSaveBtn');
+      const container = document.getElementById('wishList');
+
+      const list = (APP_DATA.wishes || []).filter(w => (!user || w.name === user) && w.month === month);
+      const usedForUser = user ? (APP_DATA.wishes || []).filter(w => w.name === user && w.month === month).length : 0;
+
+      quotaBox.textContent = user
+        ? `Wunschtage in ${month} für ${user}: ${usedForUser} / ${maxW} genutzt`
+        : `Bitte oben deinen Namen wählen (Limit: ${maxW} Wunschtage pro Monat)`;
+      saveBtn.disabled = !user || usedForUser >= maxW;
+
+      if (!list.length) {
+        container.innerHTML = '<div class="empty">Noch keine Wunschtage in diesem Monat eingetragen.</div>';
+        return;
+      }
+      container.innerHTML = list.map(w => `
+        <div class="card">
+          <div class="card-info">
+            <strong>${w.name}</strong>: ${w.dateDe}
+            ${w.note ? `<span style="color:#6b7280;font-size:12px;"> (${w.note})</span>` : ''}
+          </div>
+          ${user && w.name === user ? `<button class="btn btn-danger" style="padding:6px 10px;font-size:12px;" onclick="removeWish('${w.dateIso}')">Entfernen</button>` : ''}
+        </div>
+      `).join('');
+    }
+
+    async function submitWish() {
+      const user = document.getElementById('userSelect').value;
+      const dateIso = document.getElementById('wishDate').value;
+      const note = document.getElementById('wishNote').value.trim();
+      clearMsg();
+      try {
+        const res = await callApi({ action: 'addWish', employeeName: user, dateIso: dateIso, note: note });
+        writeSessionCache(res.data);
+        showMsg(res.message, false);
+        document.getElementById('wishDate').value = '';
+        document.getElementById('wishNote').value = '';
+        onDataLoaded(res.data);
+      } catch (err) {
+        showMsg(err.message, true);
+      }
+    }
+
+    async function removeWish(dateIso) {
       const user = document.getElementById('userSelect').value;
       if (!user) return showMsg('Bitte oben zuerst deinen Namen auswählen.', true);
-      const ok = confirm(`${shiftType} am ${deDate} wirklich FIX für ${user} buchen?`);
+      clearMsg();
+      try {
+        const res = await callApi({ action: 'deleteWish', employeeName: user, dateIso: dateIso });
+        writeSessionCache(res.data);
+        showMsg(res.message, false);
+        onDataLoaded(res.data);
+      } catch (err) {
+        showMsg(err.message, true);
+      }
+    }
+
+    async function handleBook(rowIndex, shiftType, deDate, isoDate, btn) {
+      const user = document.getElementById('userSelect').value;
+      if (!user) return showMsg('Bitte oben zuerst deinen Namen auswählen.', true);
+
+      const wishWarning = isUserWishDay(user, isoDate)
+        ? '\n\nHinweis: Du hast diesen Tag als Wunschtag (dienstfrei) markiert!'
+        : '';
+      const ok = confirm(`${shiftType} am ${deDate} wirklich FIX für ${user} buchen?${wishWarning}`);
       if (!ok) return;
 
       btn.disabled = true;
