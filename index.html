@@ -261,6 +261,20 @@
     </form>
   </dialog>
 
+  <dialog id="multiBookDialog">
+    <form method="dialog" onsubmit="event.preventDefault(); confirmMultiBookDialog();">
+      <h3 style="margin:0 0 6px;color:#1F4E78;">Mehrfach-Wunsch vormerken</h3>
+      <div id="multiMeta" style="font-size:13px;color:#6b7280;margin-bottom:12px;"></div>
+      <div id="multiWarning" style="display:none;padding:8px 10px;border-radius:8px;background:#fef3c7;color:#92400e;border:1px solid #f59e0b;font-size:12px;font-weight:600;margin-bottom:12px;"></div>
+      <label for="multiNoteInput">Optionale Notiz für die Planung</label>
+      <input type="text" id="multiNoteInput" placeholder="z. B. Tausch möglich, leer = Standardtext">
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" onclick="closeMultiBookDialog()">Abbrechen</button>
+        <button type="submit" id="multiSaveBtn" class="btn btn-warn">Vormerken</button>
+      </div>
+    </form>
+  </dialog>
+
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbxzv1TDXtZF1NLQCGIwzPAg-jdsE7dFDE8eyWkqP0CZ-eZw44wlq_f9f6fNGBwPj09kxw/exec';
     const SESSION_CACHE_KEY = 'naa_data_cache_v6';
@@ -433,9 +447,10 @@
     }
 
     function getRequiredFunctionClient(shiftType, isoDate) {
-      if (shiftType === 'Früh') return isWeekendIsoClient(isoDate) ? '' : 'FRÜH';
-      if (shiftType === 'Spät' || shiftType === 'Zwischendienst') return 'SPÄT';
-      if (shiftType === 'OP-Tag') return 'OP';
+      const t = String(shiftType || '').trim().toUpperCase();
+      if (t === 'FRÜH' || t === 'FRUEH' || t === 'F') return isWeekendIsoClient(isoDate) ? '' : 'FRÜH';
+      if (t === 'SPÄT' || t === 'SPAET' || t === 'SPÄT S1' || t === 'S' || t === 'S1' || t === 'ZWISCHENDIENST' || t === 'ZW') return 'SPÄT';
+      if (t === 'OP-TAG' || t === 'OP') return 'OP';
       return '';
     }
 
@@ -1064,31 +1079,86 @@
       }
     }
 
-    async function handleMultiBook(rowIndex, shiftType, deDate, isoDate, btn) {
+    let PENDING_MULTI_BOOK = null;
+
+    function closeMultiBookDialog() {
+      const dlg = document.getElementById('multiBookDialog');
+      if (dlg && dlg.open) dlg.close();
+      PENDING_MULTI_BOOK = null;
+    }
+
+    function handleMultiBook(rowIndex, shiftType, deDate, isoDate, btn) {
       if (IS_BUSY) return;
       const user = document.getElementById('userSelect').value;
       if (!user) return showMsg('Bitte oben zuerst deinen Namen auswählen.', true);
 
-      const wishWarning = isUserWishDay(user, isoDate)
-        ? '\n\nHinweis: Du hast diesen Tag als Wunsch-Frei markiert!'
-        : '';
-      const userNote = prompt(
-        `${shiftType} am ${deDate} als Mehrfach-Wunsch für ${user} vormerken?${wishWarning}\n\nOptionale Notiz für die Planung (leer lassen = Standardtext):`,
-        ''
+      const shiftObj = (APP_DATA.allShifts || []).find(s => Number(s.rowIndex) === Number(rowIndex));
+      const reqFunc = normalizeFuncTokenClient(
+        (shiftObj && Object.prototype.hasOwnProperty.call(shiftObj, 'requiredFunc'))
+          ? shiftObj.requiredFunc
+          : getRequiredFunctionClient(shiftType, isoDate)
       );
-      if (userNote === null) return; // Abbrechen geklickt
+      const userFuncs = getUserFuncs(user);
+      if (reqFunc && !userFuncs.includes(reqFunc)) {
+        return showMsg(`Für ${shiftType} am ${deDate} wird die Funktion ${reqFunc} benötigt.`, true);
+      }
 
-      const noteText = userNote.trim() || 'Mehrfachbelegung über Team-UI';
+      const prevText = btn ? btn.textContent : '';
+      PENDING_MULTI_BOOK = { rowIndex, shiftType, deDate, isoDate, btn, prevText };
+
+      document.getElementById('multiMeta').textContent = `${shiftType} am ${deDate} für ${user} vormerken (Finale Entscheidung in der Planung).`;
+      const warnEl = document.getElementById('multiWarning');
+      if (isUserWishDay(user, isoDate)) {
+        warnEl.textContent = 'Hinweis: Du hast diesen Tag als Wunsch-Frei markiert!';
+        warnEl.style.display = 'block';
+      } else {
+        warnEl.textContent = '';
+        warnEl.style.display = 'none';
+      }
+      const noteInput = document.getElementById('multiNoteInput');
+      noteInput.value = '';
+
+      const dlg = document.getElementById('multiBookDialog');
+      if (dlg && typeof dlg.showModal === 'function') {
+        dlg.showModal();
+        noteInput.focus();
+      } else {
+        const fallbackNote = prompt(`${shiftType} am ${deDate} als Mehrfach-Wunsch vormerken? Optionale Notiz:`, '');
+        if (fallbackNote === null) {
+          PENDING_MULTI_BOOK = null;
+          return;
+        }
+        confirmMultiBookDialog(fallbackNote);
+      }
+    }
+
+    async function confirmMultiBookDialog(overrideNote) {
+      if (IS_BUSY || !PENDING_MULTI_BOOK) return;
+      const pending = PENDING_MULTI_BOOK;
+      const user = document.getElementById('userSelect').value;
+      if (!user) return showMsg('Bitte oben zuerst deinen Namen auswählen.', true);
+
+      const rawNote = (typeof overrideNote === 'string')
+        ? overrideNote
+        : document.getElementById('multiNoteInput').value;
+      const noteText = String(rawNote || '').trim() || 'Mehrfachbelegung über Team-UI';
+
+      const dlg = document.getElementById('multiBookDialog');
+      if (dlg && dlg.open) dlg.close();
+      PENDING_MULTI_BOOK = null;
 
       IS_BUSY = true;
-      btn.disabled = true;
-      const prevText = btn.textContent;
-      btn.textContent = 'Merke vor …';
+      const btn = pending.btn;
+      const prevText = pending.prevText;
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Merke vor …';
+      }
       clearMsg();
       try {
         const res = await callApi({
           action: 'applyMultiBooking',
-          rowIndex: rowIndex,
+          rowIndex: pending.rowIndex,
           employeeName: user,
           note: noteText
         });
@@ -1096,8 +1166,10 @@
         applyResponseData(res);
       } catch (err) {
         showMsg(err.message, true);
-        btn.disabled = false;
-        btn.textContent = prevText;
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = prevText;
+        }
       } finally {
         IS_BUSY = false;
       }
