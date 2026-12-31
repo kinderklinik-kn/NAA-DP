@@ -1072,8 +1072,13 @@
       const wishWarning = isUserWishDay(user, isoDate)
         ? '\n\nHinweis: Du hast diesen Tag als Wunsch-Frei markiert!'
         : '';
-      const ok = confirm(`${shiftType} am ${deDate} als Mehrfach-Wunsch für ${user} vormerken? (Finale Entscheidung in der Planung)${wishWarning}`);
-      if (!ok) return;
+      const userNote = prompt(
+        `${shiftType} am ${deDate} als Mehrfach-Wunsch für ${user} vormerken?${wishWarning}\n\nOptionale Notiz für die Planung (leer lassen = Standardtext):`,
+        ''
+      );
+      if (userNote === null) return; // Abbrechen geklickt
+
+      const noteText = userNote.trim() || 'Mehrfachbelegung über Team-UI';
 
       IS_BUSY = true;
       btn.disabled = true;
@@ -1085,7 +1090,7 @@
           action: 'applyMultiBooking',
           rowIndex: rowIndex,
           employeeName: user,
-          note: 'Mehrfachbelegung über Team-UI'
+          note: noteText
         });
         showMsg(res.message, false);
         applyResponseData(res);
