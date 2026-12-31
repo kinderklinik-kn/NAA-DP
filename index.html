@@ -94,6 +94,11 @@
       border-radius: 6px; padding: 4px 6px; font-size: 11px;
       display: flex; justify-content: space-between; align-items: center; gap: 4px;
     }
+    button.slot-fix {
+      width: 100%; cursor: pointer; font-family: inherit; text-align: left;
+    }
+    button.slot-fix:hover:not(:disabled) { filter: brightness(0.96); }
+    button.slot-fix:disabled { cursor: default; opacity: 0.9; }
     .slot-fix.conflict { border-color: #fcd34d; background: #fffbeb; color: #92400e; }
     .slot-fix.mine { outline: 2px solid #1F4E78; font-weight: 700; }
     .slot-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -571,11 +576,17 @@
           }
           const isMine = user && s.assigned === user;
           const pill = isConflict ? `<span class="count-pill" title="${escapeHtml(candTitle)}">${candCount}</span>` : '';
+          const disabledAttr = (!user || isMine) ? 'disabled' : '';
+          const titleText = isMine
+            ? `${s.shiftType}: ${s.assigned} (bereits dein Dienst)`
+            : `${s.shiftType}: ${s.assigned} – Klick für Mehrfach-Wunsch${candTitle ? ' | ' + candTitle : ''}`;
           return `
-            <div class="slot-fix ${isConflict ? 'conflict' : ''} ${isMine ? 'mine' : ''}" title="${escapeHtml(s.shiftType + ': ' + s.assigned + (candTitle ? ' | ' + candTitle : ''))}">
+            <button type="button" class="slot-fix ${isConflict ? 'conflict' : ''} ${isMine ? 'mine' : ''}" ${disabledAttr}
+              title="${escapeHtml(titleText)}"
+              onclick="handleMultiBook(${s.rowIndex}, '${escapeHtml(s.shiftType)}', '${escapeHtml(s.deDate)}', '${s.isoDate}', this)">
               <span class="slot-text"><b>${escapeHtml(s.shiftType)}:</b> ${escapeHtml(s.assigned)}</span>
               ${pill}
-            </div>
+            </button>
           `;
         }).join('');
 
