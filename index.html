@@ -206,7 +206,7 @@
       </div>
 
       <div id="tab-wish" class="section">
-        <div id="wishQuotaBox" class="quota-box">Wunschtage im gewählten Monat: – / 3</div>
+        <div id="wishQuotaBox" class="quota-box">Wunsch-Dienst: – / 3 · Wunsch-Frei: – / 3</div>
 
         <div id="wishSlotsEditor"></div>
         <button id="wishSaveAllBtn" class="btn" style="width:100%;margin-bottom:14px;" onclick="submitShiftWishes(this)">
@@ -214,10 +214,10 @@
         </button>
 
         <details style="margin-bottom:12px;">
-          <summary style="cursor:pointer;font-size:13px;font-weight:600;color:#4b5563;">Einzelnen Wunschtag schnell ergänzen</summary>
+          <summary style="cursor:pointer;font-size:13px;font-weight:600;color:#4b5563;">Wunsch-Frei-Tag einzeln ergänzen</summary>
           <div class="row2" style="margin-top:10px;">
             <div>
-              <label for="wishDate">Wunschtag (Datum)</label>
+              <label for="wishDate">Wunsch-Frei (Datum)</label>
               <input type="date" id="wishDate">
             </div>
             <div>
@@ -225,11 +225,11 @@
               <input type="text" id="wishNote" placeholder="z. B. Familienfeier, privat verplant">
             </div>
           </div>
-          <button id="wishSaveBtn" class="btn btn-secondary" style="width:100%;" onclick="submitWish(this)">Einzelnen Wunschtag speichern</button>
+          <button id="wishSaveBtn" class="btn btn-secondary" style="width:100%;" onclick="submitWish(this)">Wunsch-Frei speichern</button>
         </details>
 
         <hr style="border:none;border-top:1px solid #e5e7eb;margin:18px 0 12px;">
-        <label>Deine Wunschtage im gewählten Monat</label>
+        <label>Deine Wunsch-Frei-Tage im gewählten Monat</label>
         <div id="wishList"><div class="empty">–</div></div>
       </div>
     </div>
@@ -257,7 +257,7 @@
 
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbxzv1TDXtZF1NLQCGIwzPAg-jdsE7dFDE8eyWkqP0CZ-eZw44wlq_f9f6fNGBwPj09kxw/exec';
-    const SESSION_CACHE_KEY = 'naa_data_cache_v3';
+    const SESSION_CACHE_KEY = 'naa_data_cache_v4';
     const SESSION_CACHE_MS = 30000;
     const SHIFT_TYPES = ['', 'Früh', 'Zwischendienst', 'OP-Tag', 'Spät', 'Spät S1', 'Nacht'];
 
@@ -491,7 +491,7 @@
 
     function isUserWishDay(user, isoDate) {
       if (!user) return false;
-      return (APP_DATA.wishes || []).some(w => w.name === user && w.dateIso === isoDate);
+      return (APP_DATA.wishes || []).some(w => w.name === user && w.dateIso === isoDate && !w.shiftType);
     }
 
     function renderAll() {
@@ -580,7 +580,7 @@
 
         const badges = [
           onVac ? '<span class="vac-tag">Urlaub</span>' : '',
-          onWish ? '<span class="wish-tag">Wunsch</span>' : ''
+          onWish ? '<span class="wish-tag">Wunsch-Frei</span>' : ''
         ].join('');
 
         cells.push(`
@@ -634,7 +634,7 @@
               <span class="badge">${escapeHtml(s.shiftType)}</span>
               ${s.assigned ? `<span class="badge fix">${escapeHtml(s.assigned)}</span>` : ''}
               ${isConflict ? `<span class="badge conflict">Mehrfach (${candCount})</span>` : ''}
-              ${isUserWishDay(user, s.isoDate) ? '<span class="badge" style="background:#ede9fe;color:#5b21b6;">Wunschtag</span>' : ''}
+              ${isUserWishDay(user, s.isoDate) ? '<span class="badge" style="background:#ede9fe;color:#5b21b6;">Wunsch-Frei</span>' : ''}
               ${candInfo}
             </div>
             <div class="card-actions">
@@ -707,26 +707,27 @@
       const editor = document.getElementById('wishSlotsEditor');
       const container = document.getElementById('wishList');
 
-      const myMonthWishes = user
-        ? (APP_DATA.wishes || []).filter(w => w.name === user && w.month === month).slice(0, maxW)
+      const allUserMonth = user
+        ? (APP_DATA.wishes || []).filter(w => w.name === user && w.month === month)
         : [];
-      const list = (APP_DATA.wishes || []).filter(w => (!user || w.name === user) && w.month === month);
+      const freeWishes = allUserMonth.filter(w => !w.shiftType);
+      const shiftWishes = allUserMonth.filter(w => Boolean(w.shiftType)).slice(0, maxW);
 
       quotaBox.textContent = user
-        ? `Wunschtage in ${month} für ${user}: ${myMonthWishes.length} / ${maxW} genutzt`
-        : `Bitte oben deinen Namen wählen (Limit: ${maxW} Wunschtage pro Monat)`;
-      saveSingleBtn.disabled = !user || myMonthWishes.length >= maxW;
+        ? `Wunsch-Dienst in ${month}: ${shiftWishes.length} / ${maxW} · Wunsch-Frei: ${freeWishes.length} / ${maxW}`
+        : `Bitte oben deinen Namen wählen (Limit: je ${maxW} pro Monat)`;
+      saveSingleBtn.disabled = !user || freeWishes.length >= maxW;
       saveAllBtn.disabled = !user;
 
       editor.innerHTML = [0, 1, 2].map(idx => {
-        const w = myMonthWishes[idx] || {};
+        const w = shiftWishes[idx] || {};
         const cleanNote = String(w.note || '').replace(/^\[Wunschdienst:\s*[^\]]+\]\s*/, '');
         const opts = SHIFT_TYPES.map(t =>
-          `<option value="${escapeHtml(t)}" ${w.shiftType === t ? 'selected' : ''}>${t ? escapeHtml(t) : '– Kein Wunsch-Dienst –'}</option>`
+          `<option value="${escapeHtml(t)}" ${w.shiftType === t ? 'selected' : ''}>${t ? escapeHtml(t) : '– Wunsch-Dienst wählen –'}</option>`
         ).join('');
         return `
           <div class="wish-slot">
-            <div class="wish-slot-title">Wunsch-Tag #${idx + 1}</div>
+            <div class="wish-slot-title">Wunsch-Dienst #${idx + 1}</div>
             <div class="row2">
               <div>
                 <label>Datum</label>
@@ -745,15 +746,16 @@
         `;
       }).join('');
 
+      const list = (APP_DATA.wishes || []).filter(w => (!user || w.name === user) && w.month === month && !w.shiftType);
       if (!list.length) {
-        container.innerHTML = '<div class="empty">Noch keine Wunschtage in diesem Monat eingetragen.</div>';
+        container.innerHTML = '<div class="empty">Noch keine Wunsch-Frei-Tage in diesem Monat eingetragen.</div>';
         return;
       }
       container.innerHTML = list.map(w => `
         <div class="card">
           <div class="card-info">
             <strong>${escapeHtml(w.name)}</strong>: ${escapeHtml(w.dateDe)}
-            ${w.shiftType ? `<span class="badge">${escapeHtml(w.shiftType)}</span>` : ''}
+            <span class="badge" style="background:#ede9fe;color:#5b21b6;">Wunsch-Frei</span>
             ${w.note ? `<span style="color:#6b7280;font-size:12px;"> (${escapeHtml(w.note)})</span>` : ''}
           </div>
           ${user && w.name === user ? `<button class="btn btn-danger" style="padding:6px 10px;font-size:12px;" onclick="removeWish('${w.dateIso}', this)">Entfernen</button>` : ''}
@@ -771,6 +773,7 @@
       const shifts = Array.from(document.querySelectorAll('.wish-slot-shift'));
       const notes = Array.from(document.querySelectorAll('.wish-slot-note'));
       const wishes = [];
+      const collisions = [];
 
       for (let i = 0; i < 3; i++) {
         const d = dates[i].value.trim();
@@ -780,14 +783,24 @@
             shiftType: shifts[i].value.trim(),
             note: notes[i].value.trim()
           });
+          if (isUserWishDay(user, d)) collisions.push(d);
         }
+      }
+
+      if (collisions.length) {
+        const ok = confirm(
+          'Hinweis: Für folgende Wunsch-Dienst-Tage liegt bereits ein Wunsch-Frei vor:\n' +
+          collisions.join(', ') +
+          '\n\nTrotzdem speichern?'
+        );
+        if (!ok) return;
       }
 
       const targetBtn = btn || document.getElementById('wishSaveAllBtn');
       const prevText = targetBtn.textContent;
       IS_BUSY = true;
       targetBtn.disabled = true;
-      targetBtn.textContent = 'Speichere Wunsch-Tage …';
+      targetBtn.textContent = 'Speichere Wunsch-Dienst-Tage …';
       clearMsg();
       try {
         const res = await callApi({ action: 'saveShiftWishes', employeeName: user, month: month, wishes: wishes });
@@ -816,7 +829,7 @@
       IS_BUSY = true;
       if (targetBtn) {
         targetBtn.disabled = true;
-        targetBtn.textContent = 'Speichere Wunschtag …';
+        targetBtn.textContent = 'Speichere Wunsch-Frei …';
       }
       clearMsg();
       try {
@@ -870,7 +883,7 @@
       if (!user) return showMsg('Bitte oben zuerst deinen Namen auswählen.', true);
 
       const wishWarning = isUserWishDay(user, isoDate)
-        ? '\n\nHinweis: Du hast diesen Tag als Wunschtag markiert!'
+        ? '\n\nHinweis: Du hast diesen Tag als Wunsch-Frei markiert!'
         : '';
       const ok = confirm(`${shiftType} am ${deDate} für ${user} buchen?${wishWarning}`);
       if (!ok) return;
@@ -899,7 +912,7 @@
       if (!user) return showMsg('Bitte oben zuerst deinen Namen auswählen.', true);
 
       const wishWarning = isUserWishDay(user, isoDate)
-        ? '\n\nHinweis: Du hast diesen Tag als Wunschtag markiert!'
+        ? '\n\nHinweis: Du hast diesen Tag als Wunsch-Frei markiert!'
         : '';
       const ok = confirm(`${shiftType} am ${deDate} als Mehrfach-Wunsch für ${user} vormerken? (Finale Entscheidung in der Planung)${wishWarning}`);
       if (!ok) return;
