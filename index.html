@@ -229,7 +229,9 @@
         const raw = sessionStorage.getItem(SESSION_CACHE_KEY);
         if (!raw) return null;
         const parsed = JSON.parse(raw);
-        if (!parsed || !parsed.data || (Date.now() - parsed.ts) > SESSION_CACHE_MS) return null;
+        if (!parsed || !parsed.data || !Array.isArray(parsed.data.staff) || (Date.now() - parsed.ts) > SESSION_CACHE_MS) {
+          return null;
+        }
         return parsed.data;
       } catch (_) {
         return null;
@@ -237,6 +239,7 @@
     }
 
     function writeSessionCache(data) {
+      if (!data || !Array.isArray(data.staff)) return;
       try {
         sessionStorage.setItem(SESSION_CACHE_KEY, JSON.stringify({ ts: Date.now(), data: data }));
       } catch (_) {}
@@ -260,6 +263,9 @@
           throw new Error('Ungültige Serverantwort (bitte Deployment/Berechtigungen prüfen).');
         }
         if (!json.ok) throw new Error(json.error || 'Unbekannter Fehler.');
+        if (payload.action === 'init' && (!json.data || !Array.isArray(json.data.staff))) {
+          throw new Error('Serverantwort unvollständig (staff fehlt) – bitte Web-App-Deployment prüfen.');
+        }
         return json;
       } catch (err) {
         if (err && err.name === 'AbortError') {
@@ -272,7 +278,7 @@
     }
 
     function applyResponseData(res) {
-      if (res && res.data) {
+      if (res && res.data && Array.isArray(res.data.staff)) {
         writeSessionCache(res.data);
         onDataLoaded(res.data);
         return;
@@ -310,8 +316,7 @@
       try {
         const res = await callApi({ action: 'init' });
         localStorage.setItem('naa_pin', pin);
-        writeSessionCache(res.data);
-        onDataLoaded(res.data);
+        applyResponseData(res);
       } catch (err) {
         CURRENT_PIN = '';
         localStorage.removeItem('naa_pin');
@@ -371,7 +376,11 @@
     }
 
     function onDataLoaded(data) {
-      APP_DATA = Object.assign({ wishes: [], maxWishesPerMonth: 3 }, data);
+      if (!data || typeof data !== 'object' || !Array.isArray(data.staff)) {
+        showMsg('Keine gültigen Plan-Daten vom Server erhalten.', true);
+        return;
+      }
+      APP_DATA = Object.assign({ staff: [], staffMeta: [], allShifts: [], vacations: [], wishes: [], maxWishesPerMonth: 3 }, data);
       document.getElementById('loginBox').style.display = 'none';
       document.getElementById('appBox').style.display = 'block';
       document.getElementById('logoutBtn').style.display = 'inline-block';
@@ -379,7 +388,7 @@
       const sel = document.getElementById('userSelect');
       const saved = sel.value || localStorage.getItem('naa_user') || '';
       sel.innerHTML = '<option value="">– Bitte Namen wählen –</option>';
-      (data.staff || []).forEach(name => {
+      APP_DATA.staff.forEach(name => {
         const opt = document.createElement('option');
         opt.value = name;
         opt.textContent = name;
@@ -750,11 +759,12 @@
       const cached = readSessionCache();
       if (cached) onDataLoaded(cached);
       callApi({ action: 'init' })
-        .then(res => {
-          writeSessionCache(res.data);
-          onDataLoaded(res.data);
-        })
-        .catch(() => logout());
+        .then(res => applyResponseData(res))
+        .catch(err => {
+          console.warn('Auto-Init fehlgeschlagen:', err);
+          if (!cached) logout();
+          else showMsg(err.message || 'Sitzung konnte nicht aktualisiert werden.', true);
+        });
     }
   </script>
 </body>
