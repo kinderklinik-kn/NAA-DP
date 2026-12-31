@@ -449,7 +449,8 @@
     function getRequiredFunctionClient(shiftType, isoDate) {
       const t = String(shiftType || '').trim().toUpperCase();
       if (t === 'FRÜH' || t === 'FRUEH' || t === 'F') return isWeekendIsoClient(isoDate) ? '' : 'FRÜH';
-      if (t === 'SPÄT' || t === 'SPAET' || t === 'SPÄT S1' || t === 'S' || t === 'S1' || t === 'ZWISCHENDIENST' || t === 'ZW') return 'SPÄT';
+      if (t === 'SPÄT S1' || t === 'S1') return 'S1';
+      if (t === 'SPÄT' || t === 'SPAET' || t === 'S' || t === 'ZWISCHENDIENST' || t === 'ZW') return 'SPÄT';
       if (t === 'OP-TAG' || t === 'OP') return 'OP';
       return '';
     }
