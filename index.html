@@ -229,6 +229,8 @@
           Bis zu 3 Wunsch-Frei-Tage speichern
         </button>
 
+        <hr style="border:none;border-top:1px solid #e5e7eb;margin:18px 0 12px;">
+        <div class="section-heading">Alle Team-Wünsche im gewählten Monat (nur Ansicht)</div>
         <div id="wishList"><div class="empty">–</div></div>
       </div>
     </div>
@@ -781,21 +783,39 @@
         `;
       }).join('');
 
-      const list = (APP_DATA.wishes || []).filter(w => (!user || w.name === user) && w.month === month && !w.shiftType);
-      if (!list.length) {
-        container.innerHTML = '<div class="empty">Noch keine Wunsch-Frei-Tage in diesem Monat eingetragen.</div>';
+      // Team-Übersicht (nur lesen): alle Wünsche des Monats, alphabetisch nach Name & dann nach Datum sortiert
+      const teamWishes = (APP_DATA.wishes || [])
+        .filter(w => w.month === month)
+        .slice()
+        .sort((a, b) => {
+          const nameCmp = String(a.name || '').localeCompare(String(b.name || ''), 'de');
+          if (nameCmp !== 0) return nameCmp;
+          return String(a.dateIso || '').localeCompare(String(b.dateIso || ''));
+        });
+
+      if (!teamWishes.length) {
+        container.innerHTML = '<div class="empty">Noch keine Team-Wünsche in diesem Monat eingetragen.</div>';
         return;
       }
-      container.innerHTML = list.map(w => `
-        <div class="card">
-          <div class="card-info">
-            <strong>${escapeHtml(w.name)}</strong>: ${escapeHtml(w.dateDe)}
-            <span class="badge" style="background:#ede9fe;color:#5b21b6;">Wunsch-Frei</span>
-            ${w.note ? `<span style="color:#6b7280;font-size:12px;"> (${escapeHtml(w.note)})</span>` : ''}
+
+      container.innerHTML = teamWishes.map(w => {
+        const isShift = Boolean(w.shiftType);
+        const badgeStyle = isShift
+          ? 'background:#D9E1F2;color:#1F4E78;'
+          : 'background:#ede9fe;color:#5b21b6;';
+        const badgeLabel = isShift ? `Wunsch-Dienst: ${w.shiftType}` : 'Wunsch-Frei';
+        const cleanNote = String(w.note || '').replace(/^\[Wunschdienst:\s*[^\]]+\]\s*/, '');
+
+        return `
+          <div class="card">
+            <div class="card-info">
+              <strong>${escapeHtml(w.name)}</strong>: ${escapeHtml(w.dateDe)}
+              <span class="badge" style="${badgeStyle}">${escapeHtml(badgeLabel)}</span>
+              ${cleanNote ? `<span style="color:#6b7280;font-size:12px;"> (${escapeHtml(cleanNote)})</span>` : ''}
+            </div>
           </div>
-          ${user && w.name === user ? `<button class="btn btn-danger" style="padding:6px 10px;font-size:12px;" onclick="removeWish('${w.dateIso}', 'free', this)">Entfernen</button>` : ''}
-        </div>
-      `).join('');
+        `;
+      }).join('');
     }
 
     async function saveSingleWish(kind, idx, btn) {
