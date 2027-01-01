@@ -7,7 +7,7 @@
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 14px; background: #f4f6f9; color: #1f2937; }
     .container { max-width: 980px; margin: 0 auto; background: #fff; border-radius: 12px; padding: 18px; box-shadow: 0 2px 10px rgba(0,0,0,0.06); }
-    h1 { font-size: 20px; margin: 0 0 4px; color: #1F4E78; }
+    h1 { font-size: 20px; margin: 0; color: #1F4E78; }
     .sub { font-size: 13px; color: #6b7280; margin-bottom: 16px; }
     label { font-size: 13px; font-weight: 600; display: block; margin-bottom: 6px; }
     select, input[type="date"], input[type="text"], input[type="email"], input[type="password"] {
@@ -52,7 +52,21 @@
     .empty { font-size: 13px; color: #6b7280; padding: 12px 0; }
     .row2 { display: flex; flex-wrap: wrap; gap: 10px; }
     .row2 > div { flex: 1; min-width: 210px; }
-    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 14px; }
+    .title-group { position: relative; display: inline-flex; align-items: center; gap: 8px; }
+    .info-btn {
+      width: 22px; height: 22px; border-radius: 50%; border: none; padding: 0;
+      background: #1d64e8; color: #fff; font-family: Georgia, serif; font-size: 13px; font-weight: 700;
+      line-height: 22px; text-align: center; cursor: pointer; flex-shrink: 0;
+    }
+    .info-btn:hover { background: #154ec0; }
+    .info-popover {
+      position: absolute; top: calc(100% + 8px); left: 0; z-index: 50;
+      width: min(360px, 85vw); padding: 12px 14px; border-radius: 10px;
+      background: #ffffff; border: 1px solid #d1d5db;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.16);
+      font-size: 13px; line-height: 1.45; color: #1f2937;
+    }
     .quota-box {
       padding: 10px 12px; border-radius: 8px; background: #f3e8ff; color: #5b21b6;
       border: 1px solid #d8b4fe; font-size: 13px; font-weight: 600; margin-bottom: 12px;
@@ -161,11 +175,22 @@
 <body>
   <div class="container">
     <div class="topbar">
-      <h1>NAA Dienstplan</h1>
+      <div class="title-group">
+        <h1>NAA Dienstplan</h1>
+        <button
+          id="infoBtn"
+          type="button"
+          class="info-btn"
+          style="display:none;"
+          aria-label="Hinweise zum Dienstplan anzeigen"
+          aria-expanded="false"
+          aria-controls="planInfoPopover"
+        >i</button>
+        <div id="planInfoPopover" class="info-popover" role="dialog" hidden>
+          Mehrfachbelegungen sind möglich (Entscheidung in der Planung). Urlaub, Ruhezeit (Nacht → Früh) und Funktionen (getrennt nach Woche &amp; Wochenende) werden automatisch geprüft.
+        </div>
+      </div>
       <button id="logoutBtn" class="btn btn-secondary" style="display:none; padding:6px 10px; font-size:12px;" onclick="logout()">Abmelden</button>
-    </div>
-    <div class="sub">
-      Mehrfachbelegungen sind möglich (Entscheidung in der Planung). Urlaub, Ruhezeit (Nacht → Früh) und Funktionen (getrennt nach Woche & Wochenende) werden automatisch geprüft.
     </div>
 
     <div id="messageBox" class="msg">
@@ -174,8 +199,7 @@
     </div>
 
     <form id="loginBox" onsubmit="event.preventDefault(); login();">
-      <label for="pinInput">Team-PIN</label>
-      <input type="password" id="pinInput" placeholder="PIN eingeben" inputmode="numeric" autocomplete="current-password">
+      <input type="password" id="pinInput" placeholder="PIN eingeben" aria-label="PIN eingeben" inputmode="numeric" autocomplete="current-password">
       <button id="loginBtn" class="btn" type="submit" style="width:100%;">Anmelden</button>
     </form>
 
@@ -361,6 +385,33 @@
     let APP_DATA = { staff: [], staffMeta: [], allShifts: [], vacations: [], wishes: [], candidates: [], pdfMailProfiles: [], maxWishesPerMonth: 3 };
     let CURRENT_PIN = localStorage.getItem('naa_pin') || '';
     let IS_BUSY = false;
+
+    const infoBtn = document.getElementById('infoBtn');
+    const planInfoPopover = document.getElementById('planInfoPopover');
+
+    function setInfoPopoverOpen(open) {
+      if (!infoBtn || !planInfoPopover) return;
+      planInfoPopover.hidden = !open;
+      infoBtn.setAttribute('aria-expanded', String(open));
+    }
+
+    if (infoBtn && planInfoPopover) {
+      infoBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setInfoPopoverOpen(planInfoPopover.hidden);
+      });
+      document.addEventListener('click', (e) => {
+        if (!planInfoPopover.hidden && !planInfoPopover.contains(e.target) && e.target !== infoBtn) {
+          setInfoPopoverOpen(false);
+        }
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !planInfoPopover.hidden) {
+          setInfoPopoverOpen(false);
+          infoBtn.focus();
+        }
+      });
+    }
 
     function escapeHtml(str) {
       return String(str || '')
@@ -556,6 +607,8 @@
       sessionStorage.removeItem(SESSION_CACHE_KEY);
       document.getElementById('appBox').style.display = 'none';
       document.getElementById('logoutBtn').style.display = 'none';
+      if (infoBtn) infoBtn.style.display = 'none';
+      setInfoPopoverOpen(false);
       document.getElementById('loginBox').style.display = 'block';
       document.getElementById('pinInput').value = '';
       clearMsg();
@@ -646,6 +699,7 @@
       document.getElementById('loginBox').style.display = 'none';
       document.getElementById('appBox').style.display = 'block';
       document.getElementById('logoutBtn').style.display = 'inline-block';
+      if (infoBtn) infoBtn.style.display = 'inline-block';
 
       const sel = document.getElementById('userSelect');
       const saved = sel.value || localStorage.getItem('naa_user') || '';
