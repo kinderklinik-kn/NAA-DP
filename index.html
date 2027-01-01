@@ -208,6 +208,10 @@
       </div>
 
       <div id="tab-mine" class="section">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+          <button type="button" class="btn btn-sm" onclick="downloadMyIcal(this)">📅 Monat als .ics herunterladen</button>
+          <button type="button" class="btn btn-sm btn-secondary" onclick="copyIcalFeedUrl(this)">🔗 Abo-Link kopieren</button>
+        </div>
         <div id="mineList"><div class="empty">Bitte oben zuerst deinen Namen auswählen.</div></div>
       </div>
 
@@ -289,7 +293,7 @@
 
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbxzv1TDXtZF1NLQCGIwzPAg-jdsE7dFDE8eyWkqP0CZ-eZw44wlq_f9f6fNGBwPj09kxw/exec';
-    const SESSION_CACHE_KEY = 'naa_data_cache_v10';
+    const SESSION_CACHE_KEY = 'naa_data_cache_v12';
     const SESSION_CACHE_MS = 30000;
     const SHIFT_TYPES = ['', 'Früh', 'Zwischendienst', 'OP-Tag', 'Spät', 'Spät S1', 'Nacht'];
 
@@ -1364,6 +1368,55 @@
           targetBtn.disabled = false;
           targetBtn.textContent = prevText;
         }
+      }
+    }
+
+    async function downloadMyIcal(btn) {
+      if (IS_BUSY) return;
+      const user = document.getElementById('userSelect').value;
+      const month = getSelectedMonth();
+      if (!user) return showMsg('Bitte oben zuerst deinen Namen auswählen.', true);
+    
+      const prev = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'Erstelle .ics …';
+      try {
+        const res = await callApi({ action: 'exportIcal', employeeName: user, month: month });
+        const blob = new Blob([res.ics], { type: 'text/calendar;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = res.filename || `NAA-Dienstplan-${month}.ics`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showMsg('iCal-Datei heruntergeladen.', false);
+      } catch (err) {
+        showMsg(err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = prev;
+      }
+    }
+    
+    async function copyIcalFeedUrl(btn) {
+      if (IS_BUSY) return;
+      const user = document.getElementById('userSelect').value;
+      if (!user) return showMsg('Bitte oben zuerst deinen Namen auswählen.', true);
+    
+      const prev = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'Erzeuge Link …';
+      try {
+        const res = await callApi({ action: 'getIcalFeedUrl', employeeName: user });
+        await navigator.clipboard.writeText(res.feedUrl);
+        showMsg('Abo-Link kopiert! Im Kalender unter „Kalender abonnieren“ einfügen.', false);
+      } catch (err) {
+        showMsg(err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = prev;
       }
     }
 
