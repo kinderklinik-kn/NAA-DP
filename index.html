@@ -245,7 +245,7 @@
           <button type="button" class="btn btn-sm btn-secondary" onclick="copyIcalFeedUrl(this)">🔗 Abo-Link kopieren</button>
         </div>
         <div class="ical-note">
-          <strong>Persönlicher Abo-Link:</strong> Enthält dein eigenes Token – bitte nicht in Gruppenchats teilen. Änderungen erscheinen je nach Kalender-App zeitversetzt (iOS oft &lt; 1 Std., Google Kalender bis zu 12–24 Std.).
+          <strong>Persönlicher Abo-Link:</strong> Enthält dein eigenes Token – bitte nicht in Gruppenchats teilen. Änderungen erscheinen je nach Kalender-App zeitversetzt (iOS oft weniger als 1 Std., Google Kalender bis zu 12–24 Std.).
         </div>
         <div id="mineList"><div class="empty">Bitte oben zuerst deinen Namen auswählen.</div></div>
       </div>
@@ -278,7 +278,7 @@
         <div class="section-heading" style="margin-top:0;">Wunsch-Dienst-Tage (bis zu 3 pro Monat)</div>
         <div id="wishSlotsEditor"></div>
         <button id="wishSaveAllBtn" class="btn" style="width:100%;margin-bottom:18px;" onclick="submitShiftWishes(this)">
-          Bis zu 3 Wunsch-Tage (mit Wunsch-Dienst) speichern & direkt buchen
+          Bis zu 3 Wunsch-Tage (mit Wunsch-Dienst) speichern &amp; direkt buchen
         </button>
 
         <hr style="border:none;border-top:1px solid #e5e7eb;margin:18px 0 12px;">
@@ -1131,7 +1131,7 @@
           email: email
         });
         closePdfExportDialog();
-        showMsg(res.message || `PDF "${month}" in Drive abgelegt.`, false);
+        showMsg(res.message || `PDF "NAA-Monatsdienstplan-${month}.pdf" in Drive abgelegt.`, false);
       } catch (err) {
         showMsg(err.message, true);
       } finally {
