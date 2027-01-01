@@ -31,6 +31,7 @@
     .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 700; margin-left: 6px; background: #D9E1F2; color: #1F4E78; }
     .badge.conflict { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; }
     .badge.fix { background: #dcfce7; color: #166534; }
+    .badge.locked { background: #f3f4f6; color: #6b7280; border: 1px solid #d1d5db; }
     .btn {
       padding: 9px 14px; border: none; border-radius: 8px; font-weight: 600; font-size: 13px;
       cursor: pointer; background: #1F4E78; color: #fff; white-space: nowrap;
@@ -74,6 +75,8 @@
       margin-bottom: 12px;
       line-height: 1.4;
     }
+    .deadline-meta { font-size: 12px; color: #6b7280; margin-top: 4px; }
+    .deadline-meta.expired { color: #991b1b; font-weight: 600; }
 
     /* Kalender */
     .cal-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: #4b5563; margin-bottom: 10px; align-items: center; }
@@ -140,7 +143,7 @@
 
     dialog { border: 1px solid #d1d5db; border-radius: 12px; padding: 18px; max-width: 440px; width: calc(100% - 24px); box-shadow: 0 12px 30px rgba(0,0,0,0.2); }
     dialog::backdrop { background: rgba(15, 23, 42, 0.45); }
-    .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
   </style>
 </head>
 <body>
@@ -224,7 +227,7 @@
           <button type="button" class="btn btn-sm btn-secondary" onclick="copyIcalFeedUrl(this)">🔗 Abo-Link kopieren</button>
         </div>
         <div class="ical-note">
-          <strong>Persönlicher Abo-Link:</strong> Enthält dein eigenes Token – bitte nicht in Gruppenchats teilen. <br> Änderungen erscheinen je nach Kalender-App zeitversetzt (iOS oft &lt; 1 Std., Google Kalender bis zu 12–24 Std.).
+          <strong>Persönlicher Abo-Link:</strong> Enthält dein eigenes Token – bitte nicht in Gruppenchats teilen. Änderungen erscheinen je nach Kalender-App zeitversetzt (iOS oft &lt; 1 Std., Google Kalender bis zu 12–24 Std.).
         </div>
         <div id="mineList"><div class="empty">Bitte oben zuerst deinen Namen auswählen.</div></div>
       </div>
@@ -250,11 +253,14 @@
 
       <div id="tab-wish" class="section">
         <div id="wishQuotaBox" class="quota-box">Wunsch-Dienst: – / 3 · Wunsch-Frei: – / 3</div>
+        <div class="ical-note" style="border-left-color:#7c3aed;">
+          <strong>Direktbuchung:</strong> Gespeicherte Wunsch-Dienste werden (nach Prüfung auf Funktion, Urlaub und Ruhezeit) direkt in den Dienstplan eingetragen bzw. bei bereits besetztem Slot als Mehrfach-Wunsch vorgemerkt.
+        </div>
 
         <div class="section-heading" style="margin-top:0;">Wunsch-Dienst-Tage (bis zu 3 pro Monat)</div>
         <div id="wishSlotsEditor"></div>
         <button id="wishSaveAllBtn" class="btn" style="width:100%;margin-bottom:18px;" onclick="submitShiftWishes(this)">
-          Bis zu 3 Wunsch-Tage (mit Wunsch-Dienst) speichern
+          Bis zu 3 Wunsch-Tage (mit Wunsch-Dienst) speichern & direkt buchen
         </button>
 
         <hr style="border:none;border-top:1px solid #e5e7eb;margin:18px 0 12px;">
@@ -285,6 +291,7 @@
         Status auf FIX setzen (sonst KORRIGIERT)
       </label>
       <div class="dialog-actions">
+        <button type="button" id="corrReleaseBtn" class="btn btn-danger" style="margin-right:auto;" onclick="submitReleaseFromDialog()">Dienst zurückgeben</button>
         <button type="button" class="btn btn-secondary" onclick="closeCorrectDialog()">Abbrechen</button>
         <button type="submit" id="corrSaveBtn" class="btn">Korrektur speichern</button>
       </div>
@@ -307,7 +314,7 @@
 
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbxzv1TDXtZF1NLQCGIwzPAg-jdsE7dFDE8eyWkqP0CZ-eZw44wlq_f9f6fNGBwPj09kxw/exec';
-    const SESSION_CACHE_KEY = 'naa_data_cache_v12';
+    const SESSION_CACHE_KEY = 'naa_data_cache_v13';
     const SESSION_CACHE_MS = 30000;
     const SHIFT_TYPES = ['', 'Früh', 'Zwischendienst', 'OP-Tag', 'Spät', 'Spät S1', 'Nacht'];
 
@@ -321,6 +328,19 @@
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
+    }
+
+    function getTodayIsoLocal() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function isDeadlinePassedClient(shift) {
+      if (!shift || !shift.deadlineIso) return false;
+      return getTodayIsoLocal() > String(shift.deadlineIso).slice(0, 10);
     }
 
     function showMsg(text, levelOrError, showRefresh) {
@@ -695,7 +715,7 @@
         const pill = isConflict ? `<span class="count-pill" title="${escapeHtml(candTitle)}">${candCount}</span>` : '';
         const disabledAttr = (!user || isMine) ? 'disabled' : '';
         const titleText = isMine
-          ? `${s.shiftType}: ${s.assigned} (bereits dein Dienst)`
+          ? `${s.shiftType}: ${s.assigned} (Änderung/Rückgabe nur im Tab „Meine Dienste“)`
           : `${s.shiftType}: ${s.assigned} – Klick für Mehrfach-Wunsch${candTitle ? ' | ' + candTitle : ''}`;
         return `
           <button type="button" class="slot-fix ${isConflict ? 'conflict' : ''} ${isMine ? 'mine' : ''}" ${disabledAttr}
@@ -816,16 +836,32 @@
         const cands = getCandidatesForRow(s.rowIndex).map(c => c.name).filter(Boolean);
         const statusLabel = s.status || 'FIX';
         const isConflict = statusLabel.toUpperCase().startsWith('KONFLIKT') || cands.length > 1;
+        const expired = isDeadlinePassedClient(s);
+        const deadlineText = s.deadlineDe
+          ? (expired
+              ? `🔒 Stichtag überschritten (${escapeHtml(s.deadlineDe)}) – Änderung nur über Admin / Google Sheet`
+              : `Änderbar bis Stichtag: ${escapeHtml(s.deadlineDe)}`)
+          : 'Kein Stichtag hinterlegt (Änderung möglich)';
+
         return `
           <div class="card">
             <div class="card-info">
               <strong>${escapeHtml(s.weekday)}, ${escapeHtml(s.deDate)}</strong>
               <span class="badge">${escapeHtml(s.shiftType)}</span>
               <span class="badge ${isConflict ? 'conflict' : 'fix'}">${escapeHtml(statusLabel)}</span>
+              ${expired ? '<span class="badge locked">Gesperrt</span>' : ''}
+              <div class="deadline-meta ${expired ? 'expired' : ''}">${deadlineText}</div>
               ${cands.length ? `<div style="font-size:12px;color:#6b7280;margin-top:4px;">Kandidaten: ${escapeHtml(cands.join(', '))}</div>` : ''}
             </div>
             <div class="card-actions">
-              <button class="btn btn-secondary" onclick="openCorrectDialog(${s.rowIndex}, '${escapeHtml(s.shiftType)}', '${escapeHtml(s.deDate)}', '${escapeHtml(s.assigned)}')">Korrigieren</button>
+              <button class="btn btn-secondary btn-sm" ${expired ? 'disabled title="Stichtag überschritten – nur über Admin / Google Sheet änderbar"' : ''}
+                onclick="openCorrectDialog(${s.rowIndex}, '${escapeHtml(s.shiftType)}', '${escapeHtml(s.deDate)}', '${escapeHtml(s.assigned)}', ${expired ? 'true' : 'false'})">
+                Korrigieren
+              </button>
+              <button class="btn btn-danger btn-sm" ${expired ? 'disabled title="Stichtag überschritten – nur über Admin / Google Sheet änderbar"' : ''}
+                onclick="handleReleaseShift(${s.rowIndex}, '${escapeHtml(s.shiftType)}', '${escapeHtml(s.deDate)}', this)">
+                Zurückgeben
+              </button>
             </div>
           </div>
         `;
@@ -885,7 +921,7 @@
             <div class="wish-slot-head">
               <div class="wish-slot-title">Wunsch-Dienst #${idx + 1}</div>
               <div class="wish-slot-actions">
-                <button type="button" class="btn btn-sm" ${!user ? 'disabled' : ''} onclick="saveSingleWish('shift', ${idx}, this)">${hasExisting ? 'Update' : 'Speichern'}</button>
+                <button type="button" class="btn btn-sm" ${!user ? 'disabled' : ''} onclick="saveSingleWish('shift', ${idx}, this)">${hasExisting ? 'Update & Buchen' : 'Speichern & Buchen'}</button>
                 <button type="button" class="btn btn-sm btn-danger" ${(!user || !hasExisting) ? 'disabled' : ''} onclick="clearWishSlot('shift', ${idx}, this)">Löschen</button>
               </div>
             </div>
@@ -983,12 +1019,13 @@
       const shiftType = isShift ? slotEl.querySelector('.wish-slot-shift').value.trim() : '';
 
       if (!dateIso) return showMsg('Bitte zuerst ein Datum für diesen Eintrag wählen.', true);
+      if (isShift && !shiftType) return showMsg('Bitte für einen Wunsch-Dienst auch den Diensttyp wählen.', true);
 
       const prevText = btn ? btn.textContent : '';
       IS_BUSY = true;
       if (btn) {
         btn.disabled = true;
-        btn.textContent = 'Speichere …';
+        btn.textContent = isShift ? 'Buche …' : 'Speichere …';
       }
       clearMsg();
       try {
@@ -1000,9 +1037,11 @@
           oldDateIso: oldDateIso,
           dateIso: dateIso,
           shiftType: shiftType,
-          note: note
+          note: note,
+          autoBook: isShift
         });
-        showMsg(res.message, false);
+        const level = res.bookingWarning ? 'warn' : 'ok';
+        showMsg(res.message, level);
         applyResponseData(res);
       } catch (err) {
         showMsg(err.message, true);
@@ -1130,11 +1169,18 @@
       const prevText = targetBtn.textContent;
       IS_BUSY = true;
       targetBtn.disabled = true;
-      targetBtn.textContent = 'Speichere Wunsch-Dienst-Tage …';
+      targetBtn.textContent = 'Speichere & buche Wunsch-Dienste …';
       clearMsg();
       try {
-        const res = await callApi({ action: 'saveShiftWishes', employeeName: user, month: month, wishes: wishes });
-        showMsg(res.message, false);
+        const res = await callApi({
+          action: 'saveShiftWishes',
+          employeeName: user,
+          month: month,
+          wishes: wishes,
+          autoBook: true
+        });
+        const level = res.bookingWarning ? 'warn' : 'ok';
+        showMsg(res.message, level);
         applyResponseData(res);
       } catch (err) {
         showMsg(err.message, true);
@@ -1298,7 +1344,10 @@
       }
     }
 
-    function openCorrectDialog(rowIndex, shiftType, deDate, currentAssigned) {
+    function openCorrectDialog(rowIndex, shiftType, deDate, currentAssigned, isExpired) {
+      if (isExpired) {
+        return showMsg('Stichtag überschritten – Änderung nur über Admin / Google Sheet möglich.', 'warn');
+      }
       document.getElementById('corrRowIndex').value = rowIndex;
       document.getElementById('corrMeta').textContent = `${shiftType} am ${deDate} (aktuell: ${currentAssigned || '–'})`;
       const sel = document.getElementById('corrStaff');
@@ -1350,6 +1399,57 @@
       }
     }
 
+    async function submitReleaseFromDialog() {
+      const rowIndex = Number(document.getElementById('corrRowIndex').value);
+      const reason = document.getElementById('corrReason').value.trim();
+      const shift = (APP_DATA.allShifts || []).find(s => Number(s.rowIndex) === rowIndex);
+      if (!shift) return;
+      closeCorrectDialog();
+      await handleReleaseShift(rowIndex, shift.shiftType, shift.deDate, null, reason);
+    }
+
+    async function handleReleaseShift(rowIndex, shiftType, deDate, btn, presetReason) {
+      if (IS_BUSY) return;
+      const user = document.getElementById('userSelect').value;
+      if (!user) return showMsg('Bitte oben zuerst deinen Namen auswählen.', true);
+
+      const shift = (APP_DATA.allShifts || []).find(s => Number(s.rowIndex) === Number(rowIndex));
+      if (shift && isDeadlinePassedClient(shift)) {
+        return showMsg('Stichtag überschritten – Rückgabe nur über Admin / Google Sheet möglich.', 'warn');
+      }
+
+      const reason = (typeof presetReason === 'string' && presetReason)
+        ? presetReason
+        : prompt(`${shiftType} am ${deDate} wirklich zurückgeben? Optionaler Grund:`, '');
+      if (reason === null) return;
+
+      const prevText = btn ? btn.textContent : '';
+      IS_BUSY = true;
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Gebe zurück …';
+      }
+      clearMsg();
+      try {
+        const res = await callApi({
+          action: 'releaseShift',
+          rowIndex: rowIndex,
+          employeeName: user,
+          reason: String(reason || '').trim()
+        });
+        showMsg(res.message, false);
+        applyResponseData(res);
+      } catch (err) {
+        showMsg(err.message, true);
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = prevText;
+        }
+      } finally {
+        IS_BUSY = false;
+      }
+    }
+
     async function submitVacation(btn) {
       if (IS_BUSY) return;
       const user = document.getElementById('userSelect').value;
@@ -1390,7 +1490,7 @@
       const user = document.getElementById('userSelect').value;
       const month = getSelectedMonth();
       if (!user) return showMsg('Bitte oben zuerst deinen Namen auswählen.', true);
-    
+
       const prev = btn.textContent;
       btn.disabled = true;
       btn.textContent = 'Erstelle .ics …';
@@ -1413,12 +1513,12 @@
         btn.textContent = prev;
       }
     }
-    
+
     async function copyIcalFeedUrl(btn) {
       if (IS_BUSY) return;
       const user = document.getElementById('userSelect').value;
       if (!user) return showMsg('Bitte oben zuerst deinen Namen auswählen.', true);
-    
+
       const prev = btn.textContent;
       btn.disabled = true;
       btn.textContent = 'Erzeuge Link …';
