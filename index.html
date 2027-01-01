@@ -114,6 +114,14 @@
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .slot-reopen:hover { background: #ffedd5; }
+    .slot-spacer {
+      height: 25px;
+      border: 1px dashed transparent;
+      border-radius: 6px;
+      box-sizing: border-box;
+      visibility: hidden;
+      pointer-events: none;
+    }
     .count-pill {
       flex-shrink: 0; background: #d97706; color: #fff; border-radius: 999px;
       padding: 0 5px; font-size: 10px; font-weight: 700; line-height: 16px;
@@ -624,6 +632,63 @@
         byDate[s.isoDate].push(s);
       });
 
+      const LANE_ORDER = ['FRÜH', 'MID_OP', 'SPÄT', 'S1', 'NACHT'];
+      const getLaneKey = (shiftType) => {
+        const t = String(shiftType || '').trim().toUpperCase();
+        if (t === 'FRÜH' || t === 'FRUEH' || t === 'F') return 'FRÜH';
+        if (t === 'ZWISCHENDIENST' || t === 'ZW' || t === 'OP-TAG' || t === 'OP') return 'MID_OP';
+        if (t === 'SPÄT S1' || t === 'S1') return 'S1';
+        if (t === 'SPÄT' || t === 'SPAET' || t === 'S') return 'SPÄT';
+        if (t === 'NACHT' || t === 'N' || t === 'NACHTDIENST') return 'NACHT';
+        return 'OTHER';
+      };
+
+      const renderShiftSlot = (s) => {
+        const reqFunc = normalizeFuncToken_(
+          Object.prototype.hasOwnProperty.call(s, 'requiredFunc')
+            ? s.requiredFunc
+            : getRequiredFunctionClient(s.shiftType)
+        );
+        const lockInfo = getSlotLockInfoClient(user, reqFunc, s.isoDate);
+        const funcAllowed = lockInfo.allowed;
+        const cands = getCandidatesForRow(s.rowIndex);
+        const candCount = Math.max(cands.length, s.assigned ? 1 : 0);
+        const isConflict = candCount > 1 || String(s.status || '').toUpperCase().startsWith('KONFLIKT');
+        const candTitle = cands.length ? `Kandidaten: ${cands.map(c => c.name).join(', ')}` : '';
+
+        if (s.isLocked && !s.isReopened) {
+          const text = s.assigned ? `🔒 ${s.shiftType}: ${s.assigned}` : `🔒 ${s.shiftType} (gesperrt)`;
+          return `<div class="slot-locked" title="Gesperrt">${escapeHtml(text)}</div>`;
+        }
+        if (!funcAllowed) {
+          const label = s.assigned
+            ? `🔒 ${s.shiftType}: ${s.assigned}`
+            : `🔒 ${s.shiftType} (${lockInfo.label})`;
+          return `<div class="slot-locked" title="${escapeHtml(lockInfo.title)}">${escapeHtml(label)}</div>`;
+        }
+        if (s.isReopened) {
+          const label = s.assigned ? `↻ ${s.shiftType} (${s.assigned})` : `↻ ${s.shiftType}`;
+          return `<button class="slot-reopen" title="Zur Übernahme freigegeben" onclick="handleBook(${s.rowIndex}, '${escapeHtml(s.shiftType)}', '${escapeHtml(s.deDate)}', '${s.isoDate}', this)">${escapeHtml(label)}</button>`;
+        }
+        if (s.isBookable && !s.assigned) {
+          return `<button class="slot-btn" title="${escapeHtml(s.shiftType)} buchen oder vormerken" onclick="handleBook(${s.rowIndex}, '${escapeHtml(s.shiftType)}', '${escapeHtml(s.deDate)}', '${s.isoDate}', this)">+ ${escapeHtml(s.shiftType)}</button>`;
+        }
+        const isMine = user && s.assigned === user;
+        const pill = isConflict ? `<span class="count-pill" title="${escapeHtml(candTitle)}">${candCount}</span>` : '';
+        const disabledAttr = (!user || isMine) ? 'disabled' : '';
+        const titleText = isMine
+          ? `${s.shiftType}: ${s.assigned} (bereits dein Dienst)`
+          : `${s.shiftType}: ${s.assigned} – Klick für Mehrfach-Wunsch${candTitle ? ' | ' + candTitle : ''}`;
+        return `
+          <button type="button" class="slot-fix ${isConflict ? 'conflict' : ''} ${isMine ? 'mine' : ''}" ${disabledAttr}
+            title="${escapeHtml(titleText)}"
+            onclick="handleMultiBook(${s.rowIndex}, '${escapeHtml(s.shiftType)}', '${escapeHtml(s.deDate)}', '${s.isoDate}', this)">
+            <span class="slot-text"><b>${escapeHtml(s.shiftType)}:</b> ${escapeHtml(s.assigned)}</span>
+            ${pill}
+          </button>
+        `;
+      };
+
       const cells = [];
       for (let i = 0; i < startOffset; i++) {
         cells.push('<div class="day-cell empty-cell"></div>');
@@ -637,51 +702,17 @@
         const onWish = isUserWishDay(user, iso);
         const shifts = byDate[iso] || [];
 
-        const slotsHtml = shifts.map(s => {
-          const reqFunc = normalizeFuncToken_(
-            Object.prototype.hasOwnProperty.call(s, 'requiredFunc')
-              ? s.requiredFunc
-              : getRequiredFunctionClient(s.shiftType)
-          );
-          const lockInfo = getSlotLockInfoClient(user, reqFunc, s.isoDate);
-          const funcAllowed = lockInfo.allowed;
-          const cands = getCandidatesForRow(s.rowIndex);
-          const candCount = Math.max(cands.length, s.assigned ? 1 : 0);
-          const isConflict = candCount > 1 || String(s.status || '').toUpperCase().startsWith('KONFLIKT');
-          const candTitle = cands.length ? `Kandidaten: ${cands.map(c => c.name).join(', ')}` : '';
+        const lanes = { FRÜH: [], MID_OP: [], SPÄT: [], S1: [], NACHT: [], OTHER: [] };
+        shifts.forEach(s => {
+          const k = getLaneKey(s.shiftType);
+          lanes[k].push(s);
+        });
 
-          if (s.isLocked && !s.isReopened) {
-            const text = s.assigned ? `🔒 ${s.shiftType}: ${s.assigned}` : `🔒 ${s.shiftType} (gesperrt)`;
-            return `<div class="slot-locked" title="Gesperrt">${escapeHtml(text)}</div>`;
-          }
-          if (!funcAllowed) {
-            const label = s.assigned
-              ? `🔒 ${s.shiftType}: ${s.assigned}`
-              : `🔒 ${s.shiftType} (${lockInfo.label})`;
-            return `<div class="slot-locked" title="${escapeHtml(lockInfo.title)}">${escapeHtml(label)}</div>`;
-          }
-          if (s.isReopened) {
-            const label = s.assigned ? `↻ ${s.shiftType} (${s.assigned})` : `↻ ${s.shiftType}`;
-            return `<button class="slot-reopen" title="Zur Übernahme freigegeben" onclick="handleBook(${s.rowIndex}, '${escapeHtml(s.shiftType)}', '${escapeHtml(s.deDate)}', '${s.isoDate}', this)">${escapeHtml(label)}</button>`;
-          }
-          if (s.isBookable && !s.assigned) {
-            return `<button class="slot-btn" title="${escapeHtml(s.shiftType)} buchen oder vormerken" onclick="handleBook(${s.rowIndex}, '${escapeHtml(s.shiftType)}', '${escapeHtml(s.deDate)}', '${s.isoDate}', this)">+ ${escapeHtml(s.shiftType)}</button>`;
-          }
-          const isMine = user && s.assigned === user;
-          const pill = isConflict ? `<span class="count-pill" title="${escapeHtml(candTitle)}">${candCount}</span>` : '';
-          const disabledAttr = (!user || isMine) ? 'disabled' : '';
-          const titleText = isMine
-            ? `${s.shiftType}: ${s.assigned} (bereits dein Dienst)`
-            : `${s.shiftType}: ${s.assigned} – Klick für Mehrfach-Wunsch${candTitle ? ' | ' + candTitle : ''}`;
-          return `
-            <button type="button" class="slot-fix ${isConflict ? 'conflict' : ''} ${isMine ? 'mine' : ''}" ${disabledAttr}
-              title="${escapeHtml(titleText)}"
-              onclick="handleMultiBook(${s.rowIndex}, '${escapeHtml(s.shiftType)}', '${escapeHtml(s.deDate)}', '${s.isoDate}', this)">
-              <span class="slot-text"><b>${escapeHtml(s.shiftType)}:</b> ${escapeHtml(s.assigned)}</span>
-              ${pill}
-            </button>
-          `;
-        }).join('');
+        const slotsHtml = LANE_ORDER.map(laneKey => {
+          const items = lanes[laneKey];
+          if (!items.length) return '<div class="slot-spacer" aria-hidden="true"></div>';
+          return items.map(renderShiftSlot).join('');
+        }).concat(lanes.OTHER.map(renderShiftSlot)).join('');
 
         const badges = [
           onVac ? '<span class="vac-tag">Urlaub</span>' : '',
