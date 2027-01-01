@@ -431,10 +431,12 @@
       return dow === 0 || dow === 6;
     }
 
-    function normalizeFuncTokenClient(val) {
+    function normalizeFuncToken_(val) {
       const v = String(val || '').trim().toUpperCase();
-      if (v === 'SPAET' || v === 'SPÄT') return 'SPÄT';
-      if (v === 'FRUEH' || v === 'FRÜH') return 'FRÜH';
+      if (v === 'F' || v === 'FRUEH' || v === 'FRÜH' || v === 'FRÜHDIENST') return 'FRÜH';
+      if (v === 'S' || v === 'SPAET' || v === 'SPÄT' || v === 'SPÄTDIENST' || v === 'ZW' || v === 'ZWISCHENDIENST') return 'SPÄT';
+      if (v === 'S1' || v === 'SPÄT S1') return 'S1';
+      if (v === 'OP' || v === 'OP-TAG') return 'OP';
       return v;
     }
 
