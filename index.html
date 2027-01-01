@@ -40,9 +40,10 @@
     .btn-warn { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; }
     .btn-danger { background: #fee2e2; color: #991b1b; }
     .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-    .msg { padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-bottom: 14px; display: none; }
-    .msg.ok { display: block; background: #E2EFDA; color: #375623; border: 1px solid #c6e0b4; }
-    .msg.err { display: block; background: #F8CBAD; color: #9C0006; border: 1px solid #f4b084; }
+    .msg { display: none; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-bottom: 14px; }
+    .msg.ok { display: flex; background: #E2EFDA; color: #375623; border: 1px solid #c6e0b4; }
+    .msg.err { display: flex; background: #F8CBAD; color: #9C0006; border: 1px solid #f4b084; }
+    .msg.warn { display: flex; background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; }
     .empty { font-size: 13px; color: #6b7280; padding: 12px 0; }
     .row2 { display: flex; flex-wrap: wrap; gap: 10px; }
     .row2 > div { flex: 1; min-width: 210px; }
@@ -133,7 +134,10 @@
       Mehrfachbelegungen sind möglich (Entscheidung in der Planung). Urlaub, Ruhezeit (Nacht → Früh) und Funktionen werden automatisch geprüft.
     </div>
 
-    <div id="messageBox" class="msg"></div>
+    <div id="messageBox" class="msg">
+      <span id="messageText"></span>
+      <button id="refreshBtn" type="button" class="btn btn-sm btn-secondary" style="display:none;" onclick="refreshNow(this)">Aktualisieren</button>
+    </div>
 
     <form id="loginBox" onsubmit="event.preventDefault(); login();">
       <label for="pinInput">Team-PIN</label>
@@ -277,7 +281,7 @@
 
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbxzv1TDXtZF1NLQCGIwzPAg-jdsE7dFDE8eyWkqP0CZ-eZw44wlq_f9f6fNGBwPj09kxw/exec';
-    const SESSION_CACHE_KEY = 'naa_data_cache_v8';
+    const SESSION_CACHE_KEY = 'naa_data_cache_v9';
     const SESSION_CACHE_MS = 30000;
     const SHIFT_TYPES = ['', 'Früh', 'Zwischendienst', 'OP-Tag', 'Spät', 'Spät S1', 'Nacht'];
 
@@ -293,16 +297,23 @@
         .replace(/"/g, '&quot;');
     }
 
-    function showMsg(text, isError) {
+    function showMsg(text, levelOrError, showRefresh) {
       const box = document.getElementById('messageBox');
-      box.textContent = text;
-      box.className = 'msg ' + (isError ? 'err' : 'ok');
+      const txt = document.getElementById('messageText');
+      const btn = document.getElementById('refreshBtn');
+      const level = (levelOrError === true) ? 'err' : (levelOrError === false ? 'ok' : (levelOrError || 'ok'));
+      txt.textContent = text;
+      box.className = 'msg ' + level;
+      if (btn) btn.style.display = showRefresh ? 'inline-block' : 'none';
     }
 
     function clearMsg() {
       const box = document.getElementById('messageBox');
+      const txt = document.getElementById('messageText');
+      const btn = document.getElementById('refreshBtn');
       box.className = 'msg';
-      box.textContent = '';
+      if (txt) txt.textContent = '';
+      if (btn) btn.style.display = 'none';
     }
 
     function readSessionCache() {
@@ -352,6 +363,10 @@
         if (err && err.name === 'AbortError') {
           throw new Error('Server antwortet verzögert. Bitte kurz warten und prüfen, ob der Eintrag bereits sichtbar ist.');
         }
+        const msg = String((err && err.message) || '');
+        if (err instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(msg)) {
+          throw new Error('Verbindung zum Dienstplan-Server fehlgeschlagen (Netzwerk, Blocker oder Deployment prüfen).');
+        }
         throw err;
       } finally {
         clearTimeout(timer);
@@ -374,6 +389,31 @@
         }
         writeSessionCache(APP_DATA);
         renderAll();
+      }
+    }
+
+    async function refreshNow(btn) {
+      if (IS_BUSY || !CURRENT_PIN) return;
+      const targetBtn = btn || document.getElementById('refreshBtn');
+      const prevText = targetBtn ? targetBtn.textContent : '';
+      IS_BUSY = true;
+      if (targetBtn) {
+        targetBtn.disabled = true;
+        targetBtn.textContent = 'Lade …';
+      }
+      try {
+        const res = await callApi({ action: 'init', forceRefresh: true });
+        clearMsg();
+        applyResponseData(res);
+        showMsg('Plan wurde aktualisiert.', 'ok', false);
+      } catch (err) {
+        showMsg(err.message || 'Aktualisierung fehlgeschlagen.', 'warn', true);
+      } finally {
+        IS_BUSY = false;
+        if (targetBtn) {
+          targetBtn.disabled = false;
+          targetBtn.textContent = prevText;
+        }
       }
     }
 
@@ -1264,15 +1304,35 @@
       }
     }
 
+    function showSoftSyncNotice(text) {
+      const box = document.getElementById('messageBox');
+      const txt = document.getElementById('messageText');
+      if (!box || !txt || txt.textContent) return;
+      showMsg(text, 'warn', true);
+    }
+
+    async function initWithRetry() {
+      try {
+        return await callApi({ action: 'init' });
+      } catch (_) {
+        await new Promise(r => setTimeout(r, 1200));
+        return await callApi({ action: 'init' });
+      }
+    }
+
     if (CURRENT_PIN) {
       const cached = readSessionCache();
       if (cached) onDataLoaded(cached);
-      callApi({ action: 'init' })
+      initWithRetry()
         .then(res => applyResponseData(res))
         .catch(err => {
           console.warn('Auto-Init fehlgeschlagen:', err);
-          if (!cached) logout();
-          else showMsg(err.message || 'Sitzung konnte nicht aktualisiert werden.', true);
+          if (!cached) {
+            logout();
+            showMsg(err.message || 'Anmeldung/Laden fehlgeschlagen.', 'err', false);
+          } else {
+            showSoftSyncNotice('Hinweis: Es wird der zwischengespeicherte Stand angezeigt. Aktuelle Synchronisierung gerade nicht erreichbar.');
+          }
         });
     }
   </script>
