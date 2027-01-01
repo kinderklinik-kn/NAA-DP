@@ -10,7 +10,7 @@
     h1 { font-size: 20px; margin: 0 0 4px; color: #1F4E78; }
     .sub { font-size: 13px; color: #6b7280; margin-bottom: 16px; }
     label { font-size: 13px; font-weight: 600; display: block; margin-bottom: 6px; }
-    select, input[type="date"], input[type="text"], input[type="password"] {
+    select, input[type="date"], input[type="text"], input[type="email"], input[type="password"] {
       width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid #d1d5db;
       border-radius: 8px; font-size: 14px; margin-bottom: 12px; background: #fff;
     }
@@ -22,6 +22,10 @@
     .tab-btn.active { background: #1F4E78; color: #fff; }
     .section { display: none; }
     .section.active { display: block; }
+    .toolbar-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      flex-wrap: wrap; margin-bottom: 10px;
+    }
     .card {
       display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
       border: 1px solid #e5e7eb; border-radius: 8px; padding: 11px 12px; margin-bottom: 8px; background: #fafafa;
@@ -141,7 +145,7 @@
       padding: 0 5px; font-size: 10px; font-weight: 700; line-height: 16px;
     }
 
-    dialog { border: 1px solid #d1d5db; border-radius: 12px; padding: 18px; max-width: 440px; width: calc(100% - 24px); box-shadow: 0 12px 30px rgba(0,0,0,0.2); }
+    dialog { border: 1px solid #d1d5db; border-radius: 12px; padding: 18px; max-width: 460px; width: calc(100% - 24px); box-shadow: 0 12px 30px rgba(0,0,0,0.2); }
     dialog::backdrop { background: rgba(15, 23, 42, 0.45); }
     .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
   </style>
@@ -190,6 +194,13 @@
       </div>
 
       <div id="tab-cal" class="section active">
+        <div class="toolbar-row">
+          <div id="calAdminPdfBar" class="card-actions" style="display:none;">
+            <button type="button" class="btn btn-sm" onclick="downloadMonthlyPdf(this)">📄 PDF herunterladen</button>
+            <button type="button" class="btn btn-sm btn-secondary" onclick="openPdfExportDialog()">☁️ Drive / Mail</button>
+          </div>
+          <span id="monthDeadlineInfo" style="margin-left:auto;font-weight:600;color:#1F4E78;font-size:12px;"></span>
+        </div>
         <div class="cal-legend">
           <span><i class="dot open"></i> Offen (klickbar)</span>
           <span><i class="dot fix"></i> Dienst besetzt</span>
@@ -197,7 +208,6 @@
           <span><i class="dot vac"></i> Dein Urlaub</span>
           <span><i class="dot wish"></i> Dein Wunschtag</span>
           <span><i class="dot lock"></i> Gesperrt / Funktion</span>
-          <span id="monthDeadlineInfo" style="margin-left:auto;font-weight:600;color:#1F4E78;"></span>
         </div>
         <div class="cal-wrap">
           <div class="cal-grid cal-head">
@@ -208,17 +218,25 @@
       </div>
 
       <div id="tab-list" class="section">
-        <label for="shiftFilter">Nach Diensttyp filtern:</label>
-        <select id="shiftFilter" onchange="renderOpenList()">
-          <option value="">Alle Dienste anzeigen</option>
-          <option value="F">Frühdienst</option>
-          <option value="Z">Zwischendienst</option>
-          <option value="OP">OP-Tag</option>
-          <option value="S">Spätdienst</option>
-          <option value="S1">Spätdienst S1</option>
-          <option value="N">Nachtdienst</option>
-        </select>
-        <div id="openList"><div class="empty">Lade offene Dienste …</div></div>
+        <div class="toolbar-row">
+          <div style="flex:1;min-width:220px;">
+            <label for="shiftFilter">Nach Diensttyp filtern:</label>
+            <select id="shiftFilter" style="margin-bottom:0;" onchange="renderOpenList()">
+              <option value="">Alle Dienste anzeigen</option>
+              <option value="F">Frühdienst</option>
+              <option value="Z">Zwischendienst</option>
+              <option value="OP">OP-Tag</option>
+              <option value="S">Spätdienst</option>
+              <option value="S1">Spätdienst S1</option>
+              <option value="N">Nachtdienst</option>
+            </select>
+          </div>
+          <div id="listAdminPdfBar" class="card-actions" style="display:none;align-self:flex-end;">
+            <button type="button" class="btn btn-sm" onclick="downloadMonthlyPdf(this)">📄 PDF herunterladen</button>
+            <button type="button" class="btn btn-sm btn-secondary" onclick="openPdfExportDialog()">☁️ Drive / Mail</button>
+          </div>
+        </div>
+        <div id="openList" style="margin-top:12px;"><div class="empty">Lade offene Dienste …</div></div>
       </div>
 
       <div id="tab-mine" class="section">
@@ -312,9 +330,22 @@
     </form>
   </dialog>
 
+  <dialog id="pdfExportDialog">
+    <form method="dialog" onsubmit="event.preventDefault(); submitSaveAndMailMonthlyPdf();">
+      <h3 style="margin:0 0 6px;color:#1F4E78;">Monatsplan als PDF (Drive &amp; Mail)</h3>
+      <div id="pdfDialogMeta" style="font-size:13px;color:#6b7280;margin-bottom:12px;"></div>
+      <label for="pdfMailInput">E-Mail-Empfänger (optional – leer = nur in Drive speichern)</label>
+      <input type="email" id="pdfMailInput" placeholder="z. B. teamleitung@klinik.de">
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" onclick="closePdfExportDialog()">Abbrechen</button>
+        <button type="submit" id="pdfSaveMailBtn" class="btn">In Drive speichern &amp; senden</button>
+      </div>
+    </form>
+  </dialog>
+
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbxzv1TDXtZF1NLQCGIwzPAg-jdsE7dFDE8eyWkqP0CZ-eZw44wlq_f9f6fNGBwPj09kxw/exec';
-    const SESSION_CACHE_KEY = 'naa_data_cache_v13';
+    const SESSION_CACHE_KEY = 'naa_data_cache_v14';
     const SESSION_CACHE_MS = 30000;
     const SHIFT_TYPES = ['', 'Früh', 'Zwischendienst', 'OP-Tag', 'Spät', 'Spät S1', 'Nacht'];
 
@@ -341,6 +372,21 @@
     function isDeadlinePassedClient(shift) {
       if (!shift || !shift.deadlineIso) return false;
       return getTodayIsoLocal() > String(shift.deadlineIso).slice(0, 10);
+    }
+
+    function isCurrentUserAdmin() {
+      const user = document.getElementById('userSelect').value;
+      if (!user || !Array.isArray(APP_DATA.staffMeta)) return false;
+      const meta = APP_DATA.staffMeta.find(m => m.name === user);
+      return Boolean(meta && String(meta.role || '').trim().toLowerCase() === 'admin');
+    }
+
+    function updateAdminPdfBars() {
+      const show = isCurrentUserAdmin();
+      const calBar = document.getElementById('calAdminPdfBar');
+      const listBar = document.getElementById('listAdminPdfBar');
+      if (calBar) calBar.style.display = show ? 'flex' : 'none';
+      if (listBar) listBar.style.display = show ? 'flex' : 'none';
     }
 
     function showMsg(text, levelOrError, showRefresh) {
@@ -383,7 +429,7 @@
       } catch (_) {}
     }
 
-    async function callApi(payload, timeoutMs = 45000) {
+    async function callApi(payload, timeoutMs = 60000) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
@@ -614,6 +660,7 @@
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
       document.getElementById('tab-' + id).classList.add('active');
       btn.classList.add('active');
+      updateAdminPdfBars();
     }
 
     function getSelectedMonth() {
@@ -641,6 +688,7 @@
 
     function renderAll() {
       populateMonths();
+      updateAdminPdfBars();
       renderCalendar();
       renderOpenList();
       renderMine();
@@ -1001,6 +1049,97 @@
           </div>
         `;
       }).join('');
+    }
+
+    /* PDF-Export (Admin) */
+    async function downloadMonthlyPdf(btn) {
+      if (IS_BUSY) return;
+      const user = document.getElementById('userSelect').value;
+      const month = getSelectedMonth();
+      if (!user) return showMsg('Bitte oben zuerst deinen Namen auswählen.', true);
+      if (!isCurrentUserAdmin()) return showMsg('Der PDF-Export ist nur für Admins freigeschaltet.', true);
+
+      const prev = btn ? btn.textContent : '';
+      IS_BUSY = true;
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Erstelle PDF …';
+      }
+      clearMsg();
+      try {
+        const res = await callApi({ action: 'exportMonthlyPdf', employeeName: user, month: month });
+        const binStr = atob(res.base64);
+        const len = binStr.length;
+        const bytes = new Uint8Array(len);
+        for (let i = 0; i < len; i++) bytes[i] = binStr.charCodeAt(i);
+        const blob = new Blob([bytes], { type: res.mimeType || 'application/pdf' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = res.filename || `NAA-Monatsdienstplan-${month}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showMsg(`PDF "${a.download}" heruntergeladen.`, false);
+      } catch (err) {
+        showMsg(err.message, true);
+      } finally {
+        IS_BUSY = false;
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = prev;
+        }
+      }
+    }
+
+    function openPdfExportDialog() {
+      const user = document.getElementById('userSelect').value;
+      const month = getSelectedMonth();
+      if (!user) return showMsg('Bitte oben zuerst deinen Namen auswählen.', true);
+      if (!isCurrentUserAdmin()) return showMsg('Der PDF-Export ist nur für Admins freigeschaltet.', true);
+
+      document.getElementById('pdfDialogMeta').textContent = `Monat: ${month} · Admin: ${user}`;
+      document.getElementById('pdfMailInput').value = '';
+      document.getElementById('pdfExportDialog').showModal();
+    }
+
+    function closePdfExportDialog() {
+      const dlg = document.getElementById('pdfExportDialog');
+      if (dlg && dlg.open) dlg.close();
+    }
+
+    async function submitSaveAndMailMonthlyPdf() {
+      if (IS_BUSY) return;
+      const user = document.getElementById('userSelect').value;
+      const month = getSelectedMonth();
+      const email = document.getElementById('pdfMailInput').value.trim();
+      if (!user) return showMsg('Bitte oben zuerst deinen Namen auswählen.', true);
+      if (!isCurrentUserAdmin()) return showMsg('Der PDF-Export ist nur für Admins freigeschaltet.', true);
+
+      const btn = document.getElementById('pdfSaveMailBtn');
+      const prev = btn.textContent;
+      IS_BUSY = true;
+      btn.disabled = true;
+      btn.textContent = 'Speichere …';
+      clearMsg();
+      try {
+        const res = await callApi({
+          action: 'saveAndMailMonthlyPdf',
+          employeeName: user,
+          month: month,
+          email: email
+        });
+        closePdfExportDialog();
+        const extra = res.fileUrl ? ` (${res.fileUrl})` : '';
+        showMsg((res.message || 'PDF in Drive gespeichert.') + extra, false);
+      } catch (err) {
+        showMsg(err.message, true);
+      } finally {
+        IS_BUSY = false;
+        btn.disabled = false;
+        btn.textContent = prev;
+      }
     }
 
     async function saveSingleWish(kind, idx, btn) {
