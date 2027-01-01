@@ -63,6 +63,17 @@
     .wish-slot-title { font-size: 12px; font-weight: 700; color: #5b21b6; }
     .wish-slot-actions { display: flex; gap: 6px; align-items: center; }
     .section-heading { font-size: 15px; font-weight: 700; color: #1F4E78; margin: 16px 0 8px; }
+    .ical-note {
+      font-size: 12px;
+      color: #4b5563;
+      background: #f8fafc;
+      border: 1px solid #e5e7eb;
+      border-left: 3px solid #1F4E78;
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 12px;
+      line-height: 1.4;
+    }
 
     /* Kalender */
     .cal-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: #4b5563; margin-bottom: 10px; align-items: center; }
@@ -208,9 +219,12 @@
       </div>
 
       <div id="tab-mine" class="section">
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
           <button type="button" class="btn btn-sm" onclick="downloadMyIcal(this)">📅 Monat als .ics herunterladen</button>
           <button type="button" class="btn btn-sm btn-secondary" onclick="copyIcalFeedUrl(this)">🔗 Abo-Link kopieren</button>
+        </div>
+        <div class="ical-note">
+          <strong>Persönlicher Abo-Link:</strong> Enthält dein eigenes Token – bitte nicht in Gruppenchats teilen. Änderungen erscheinen je nach Kalender-App zeitversetzt (iOS oft &lt; 1 Std., Google Kalender bis zu 12–24 Std.).
         </div>
         <div id="mineList"><div class="empty">Bitte oben zuerst deinen Namen auswählen.</div></div>
       </div>
@@ -1411,7 +1425,7 @@
       try {
         const res = await callApi({ action: 'getIcalFeedUrl', employeeName: user });
         await navigator.clipboard.writeText(res.feedUrl);
-        showMsg('Abo-Link kopiert! Im Kalender unter „Kalender abonnieren“ einfügen.', false);
+        showMsg('Persönlicher Abo-Link kopiert (nicht teilen). Im Kalender unter „Kalender abonnieren“ einfügen.', false);
       } catch (err) {
         showMsg(err.message, true);
       } finally {
