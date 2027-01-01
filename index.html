@@ -345,7 +345,7 @@
 
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbxzv1TDXtZF1NLQCGIwzPAg-jdsE7dFDE8eyWkqP0CZ-eZw44wlq_f9f6fNGBwPj09kxw/exec';
-    const SESSION_CACHE_KEY = 'naa_data_cache_v14';
+    const SESSION_CACHE_KEY = 'naa_data_cache_v15';
     const SESSION_CACHE_MS = 30000;
     const SHIFT_TYPES = ['', 'Früh', 'Zwischendienst', 'OP-Tag', 'Spät', 'Spät S1', 'Nacht'];
 
@@ -1131,8 +1131,7 @@
           email: email
         });
         closePdfExportDialog();
-        const extra = res.fileUrl ? ` (${res.fileUrl})` : '';
-        showMsg((res.message || 'PDF in Drive gespeichert.') + extra, false);
+        showMsg(res.message || `PDF "${month}" in Drive abgelegt.`, false);
       } catch (err) {
         showMsg(err.message, true);
       } finally {
