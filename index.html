@@ -277,7 +277,7 @@
 
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbxzv1TDXtZF1NLQCGIwzPAg-jdsE7dFDE8eyWkqP0CZ-eZw44wlq_f9f6fNGBwPj09kxw/exec';
-    const SESSION_CACHE_KEY = 'naa_data_cache_v6';
+    const SESSION_CACHE_KEY = 'naa_data_cache_v7';
     const SESSION_CACHE_MS = 30000;
     const SHIFT_TYPES = ['', 'Früh', 'Zwischendienst', 'OP-Tag', 'Spät', 'Spät S1', 'Nacht'];
 
@@ -444,8 +444,8 @@
       if (!userName || !Array.isArray(APP_DATA.staffMeta)) return [];
       const found = APP_DATA.staffMeta.find(m => m.name === userName);
       if (!found) return [];
-      if (Array.isArray(found.funcs)) return found.funcs.map(normalizeFuncTokenClient);
-      return String(found.func || '').split(',').map(normalizeFuncTokenClient).filter(Boolean);
+      if (Array.isArray(found.funcs)) return found.funcs.map(normalizeFuncToken_);
+      return String(found.func || '').split(',').map(normalizeFuncToken_).filter(Boolean);
     }
 
     function getRequiredFunctionClient(shiftType, isoDate) {
@@ -564,7 +564,7 @@
         const shifts = byDate[iso] || [];
 
         const slotsHtml = shifts.map(s => {
-          const reqFunc = normalizeFuncTokenClient(
+          const reqFunc = normalizeFuncToken_(
             Object.prototype.hasOwnProperty.call(s, 'requiredFunc')
               ? s.requiredFunc
               : getRequiredFunctionClient(s.shiftType, s.isoDate)
@@ -638,7 +638,7 @@
         if (s.isLocked && !s.isReopened) return false;
         if (!s.isoDate.startsWith(month + '-')) return false;
         if (filter && s.shiftType !== filter) return false;
-        const reqFunc = normalizeFuncTokenClient(
+        const reqFunc = normalizeFuncToken_(
           Object.prototype.hasOwnProperty.call(s, 'requiredFunc')
             ? s.requiredFunc
             : getRequiredFunctionClient(s.shiftType, s.isoDate)
@@ -750,7 +750,6 @@
       saveShiftBtn.disabled = !user;
       saveFreeBtn.disabled = !user;
 
-      // 1) Wunsch-Dienst-Slots mit Einzel-Speichern/Update + Löschen
       shiftEditor.innerHTML = [0, 1, 2].map(idx => {
         const w = shiftWishes[idx] || {};
         const cleanNote = String(w.note || '').replace(/^\[Wunschdienst:\s*[^\]]+\]\s*/, '');
@@ -785,7 +784,6 @@
         `;
       }).join('');
 
-      // 2) Wunsch-Frei-Slots mit Einzel-Speichern/Update + Löschen
       freeEditor.innerHTML = [0, 1, 2].map(idx => {
         const w = freeWishes[idx] || {};
         const hasExisting = Boolean(w.dateIso);
@@ -812,7 +810,6 @@
         `;
       }).join('');
 
-      // Team-Übersicht (nur lesen): alle Wünsche des Monats, alphabetisch nach Name & dann nach Datum sortiert
       const teamWishes = (APP_DATA.wishes || [])
         .filter(w => w.month === month)
         .slice()
@@ -1096,7 +1093,7 @@
       if (!user) return showMsg('Bitte oben zuerst deinen Namen auswählen.', true);
 
       const shiftObj = (APP_DATA.allShifts || []).find(s => Number(s.rowIndex) === Number(rowIndex));
-      const reqFunc = normalizeFuncTokenClient(
+      const reqFunc = normalizeFuncToken_(
         (shiftObj && Object.prototype.hasOwnProperty.call(shiftObj, 'requiredFunc'))
           ? shiftObj.requiredFunc
           : getRequiredFunctionClient(shiftType, isoDate)
